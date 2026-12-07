@@ -20,6 +20,7 @@ input { min-width:0; height:42px; font:inherit; color:inherit; padding:0 8px; ba
 .feedback { display:grid; font-size:.83rem; min-height:1lh; }
 .notice { color:#e4efef; }
 .feedback > :empty { display:none; }
+#logout { color:#b9cdd2; width:max-content; padding:6px 0; }
 .angles,.actions { display:grid; gap:7px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .actions { grid-template-columns:1.4fr 1fr; }
 button { min-height:44px; border-radius:6px; border:1px solid #597078; background:#253941; color:inherit; font:600 .9rem 'Inter',system-ui,sans-serif; padding:4px 8px; cursor:pointer; }

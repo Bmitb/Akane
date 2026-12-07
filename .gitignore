@@ -8,3 +8,14 @@
 *.NWF
 *.NWC
 *.log
+.akane/
+node_modules/
+*.bak
+*.backup
+*.zip
+*.svf
+*.svf2
+*.har
+*.sqlite
+*.sqlite3
+*_private/

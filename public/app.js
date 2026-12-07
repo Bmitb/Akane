@@ -86,13 +86,21 @@ function results(showExamples = true) {
 }
 
 async function launch() {
-  const { urn, region } = await fetch('/api/config').then((res) => res.json());
+  const config = await fetch('/api/config');
+  if (config.status === 401) return window.location.assign('/auth/login');
+  if (!config.ok) throw new Error('Không đọc được cấu hình Viewer.');
+  const { urn, region, cloud } = await config.json();
+  $('logout').hidden = !cloud;
   const av = window.Autodesk?.Viewing;
   if (!av) throw new Error('Không tải được thư viện Autodesk. Kiểm tra mạng rồi tải lại trang.');
   let options = { env: 'Local', useADP: false };
   if (urn) {
     const getToken = async () => {
       const response = await fetch('/api/token');
+      if (response.status === 401) {
+        window.location.assign('/auth/login');
+        throw new Error('Phiên xem đã hết hạn.');
+      }
       if (!response.ok) throw new Error('Không lấy được token APS. Kiểm tra cấu hình backend.');
       return response.json();
     };

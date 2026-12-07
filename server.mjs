@@ -1,20 +1,40 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { loadEnvFile } from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { networkInterfaces } from 'node:os';
+import { authorization } from './ops/auth.mjs';
+import { loopback, version } from './ops/common.mjs';
 
-try { loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+try { loadEnvFile(fileURLToPath(new URL('./.env', import.meta.url))); }
+catch (error) { if (error.code !== 'ENOENT') throw error; }
 const { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_URN, APS_REGION = 'US',
-  HOST = '127.0.0.1', PORT = '4173' } = process.env;
-const urn = APS_URN?.replace(/^urn:/, '') ?? '';
-if (urn && (!/^[\w-]+={0,2}$/.test(urn) || !APS_CLIENT_ID || !APS_CLIENT_SECRET)) {
-  throw new Error('Điền APS_URN đã mã hóa Base64URL và thông tin ứng dụng APS trong .env.');
+  HOST = '127.0.0.1', PORT = '4173', AKANE_CLOUD, AKANE_PUBLIC_URL,
+  AKANE_PASSWORD_HASH, AKANE_SESSION_SECONDS, AKANE_APS_ISOLATED, AKANE_SAMPLE_LAN,
+  AKANE_FORCE_SAMPLE, AKANE_INSTANCE } = process.env;
+const cloud = AKANE_CLOUD === '1';
+const requestedUrn = APS_URN?.replace(/^urn:/, '') ?? '';
+const apsReady = /^[\w-]+={0,2}$/.test(requestedUrn) && APS_CLIENT_ID && APS_CLIENT_SECRET
+  && ['US', 'EMEA', 'AUS'].includes(APS_REGION);
+const urn = AKANE_FORCE_SAMPLE === '1' || !apsReady ? '' : requestedUrn;
+if (cloud && requestedUrn && !apsReady) throw new Error('Cấu hình APS cloud chưa hợp lệ.');
+if (cloud && urn && AKANE_APS_ISOLATED !== '1') throw new Error('Cloud cần ứng dụng APS riêng chỉ có dữ liệu model đã duyệt.');
+if (!cloud && !loopback.has(HOST) && (urn || AKANE_SAMPLE_LAN !== '1')) {
+  throw new Error('Chỉ được bind ngoài loopback trong chế độ mẫu LAN đã bật hoặc cloud có xác thực.');
 }
-if (urn && !['127.0.0.1', '::1', 'localhost'].includes(HOST)) {
-  throw new Error('Chế độ model dự án dùng loopback. Để thử trên điện thoại, đặt máy chủ sau HTTPS có xác thực.');
-}
+const authorize = cloud ? authorization({ publicUrl: AKANE_PUBLIC_URL, passwordHash: AKANE_PASSWORD_HASH,
+  seconds: AKANE_SESSION_SECONDS === undefined ? undefined : Number(AKANE_SESSION_SECONDS) }) : null;
+const addresses = new Set([...loopback, '[::1]', ...Object.values(networkInterfaces()).flat()
+  .filter((entry) => entry.family === 'IPv4' && !entry.internal && (HOST === '0.0.0.0' || HOST === entry.address))
+  .map((entry) => entry.address)]);
 const files = { '/': ['index.html', 'text/html'], '/ui.css': ['ui.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'], '/viewer.js': ['viewer.js', 'text/javascript'],
   '/sample.js': ['sample.js', 'text/javascript'] };
+const assets = new Map(await Promise.all(Object.entries(files).map(async ([route, [name, type]]) =>
+  [route, [await readFile(new URL('./public/' + name, import.meta.url)), type]])));
+const health = JSON.stringify({ app: 'KMA Viewer', version: await version(),
+  mode: urn ? 'model' : 'sample', aps: urn ? 'configured' : 'unused',
+  instance: cloud ? undefined : AKANE_INSTANCE });
 let token;
 let refresh;
 async function getToken() {
@@ -34,22 +54,28 @@ async function getToken() {
   await refresh;
   return { access_token: token.access_token, expires_in: Math.floor((token.until - Date.now()) / 1000) };
 }
-http.createServer(async (req, res) => {
-  const send = (status, body, type = 'application/json') => {
+http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+  const send = (status, body, type = 'application/json', headers = {}) => {
     res.writeHead(status, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+      'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
     res.end(body);
   };
   try {
     const path = new URL(req.url, 'http://local').pathname;
+    if (authorize) {
+      if (await authorize(req, res, path, send) !== true) return;
+    } else if (!addresses.has(new URL('http://' + req.headers.host).hostname)) {
+      return send(403, '{}');
+    }
     if (req.method !== 'GET') return send(405, '{}');
-    if (path === '/api/config') return send(200, JSON.stringify({ urn, region: APS_REGION }));
+    if (path === '/api/health') return send(200, health);
+    if (path === '/api/config') return send(200, JSON.stringify({ urn, region: APS_REGION, cloud }));
     if (path === '/api/token' && urn) return send(200, JSON.stringify(await getToken()));
-    if (!Object.hasOwn(files, path)) return send(404, '{}');
-    const [name, type] = files[path];
-    send(200, await readFile(new URL('./public/' + name, import.meta.url)), type);
+    if (!assets.has(path)) return send(404, '{}');
+    const [body, type] = assets.get(path);
+    send(200, body, type);
   } catch (error) {
     console.error(error.message);
     send(502, JSON.stringify({ error: 'Không truy cập được máy chủ Autodesk hoặc tệp ứng dụng.' }));
   }
-}).listen(Number(PORT), HOST, () => console.log(`http://${HOST === '::1' ? '[::1]' : HOST}:${PORT}`));
+}).listen(Number(PORT), HOST, () => console.log('KMA Viewer · ' + (urn ? 'model' : 'sample')));
