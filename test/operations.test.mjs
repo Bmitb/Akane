@@ -170,6 +170,7 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   const child = await boot(oldHash, 2);
   assert.equal((await send('/', { forwarded: 'http' })).status, 403);
   assert.equal((await send('/')).headers.location, '/auth/login');
+  assert.equal((await send('/auth/login')).headers['referrer-policy'], 'same-origin');
   for (const path of ['/api/token', '/api/config', '/app.js', '/api/health']) assert.equal((await send(path)).status, 401);
   const login = (value, other = {}) => send('/auth/login', { method: 'POST', ...other,
     body: new URLSearchParams({ password: value }).toString() });
@@ -181,6 +182,7 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   const cookie = set.split(';')[0];
   assert.equal((await send('/api/config', { cookie })).status, 200);
   assert.equal((await send('/api/token', { cookie })).status, 404);
+  assert.equal((await send('/auth/logout', { cookie })).headers['referrer-policy'], 'same-origin');
   assert.equal((await send('/auth/logout', { method: 'POST', cookie })).status, 303);
   assert.equal((await send('/api/config', { cookie })).status, 401);
   const pending = (await login(password)).headers['set-cookie'][0].split(';')[0];

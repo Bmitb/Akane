@@ -26,7 +26,9 @@ export function authorization({ publicUrl, passwordHash, seconds = 3600 }) {
   const [, salt, encoded] = match;
   const expected = Buffer.from(encoded, 'hex');
   const sessions = new Map();
-  const formHeaders = { 'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'" };
+  // Same-origin form POSTs must retain their Origin for the server-side check.
+  const formHeaders = { 'Referrer-Policy': 'same-origin',
+    'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'" };
   let attempts = 0;
   let inflight = 0;
   let renew = 0;
