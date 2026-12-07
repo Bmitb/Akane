@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.nwd
+*.nwf
+*.nwc
+*.NWD
+*.NWF
+*.NWC
+*.log

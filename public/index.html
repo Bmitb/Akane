@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#112025">
+  <title>KMA | Xem lắp đặt</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.117.0/style.min.css">
+  <link rel="stylesheet" href="/ui.css">
+  <script defer src="https://developer.api.autodesk.com/modelderivative/v2/viewers/7.117.0/viewer3D.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><span class="brand">KMA</span><div><h1>Xem lắp đặt</h1><span class="source" id="source"></span></div></div>
+    <button id="deck" class="deck" disabled>Main Deck</button>
+  </header>
+  <main>
+    <div id="viewer" aria-label="Khung xem model 3D"></div>
+    <div class="search">
+      <label for="query">Tìm tag</label>
+      <input id="query" placeholder="Ví dụ CL-0001" type="search" autocomplete="off" spellcheck="false" disabled aria-controls="results">
+      <div id="results" hidden></div>
+    </div>
+    <section class="controls" aria-label="Thao tác lắp đặt">
+      <div class="selection">
+        <strong id="selected">Chọn support hoặc tuyến</strong>
+        <span id="mode"></span>
+      </div>
+      <div class="angles" aria-label="Góc nhìn">
+        <button data-angle="below" disabled>Từ dưới</button>
+        <button data-angle="side" disabled>Nhìn ngang</button>
+        <button data-angle="above" disabled>Từ trên</button>
+      </div>
+      <div class="actions">
+        <button id="surround" aria-pressed="false" disabled>Xem xung quanh</button>
+        <button id="measure" aria-pressed="false" disabled>Đo khe hở</button>
+      </div>
+      <div class="feedback">
+        <div class="notice" id="notice" role="status">Đang tải Autodesk Viewer…</div>
+        <div class="metrics" id="metrics" aria-live="off"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
