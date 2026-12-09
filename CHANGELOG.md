@@ -1,5 +1,10 @@
 # Nhật ký Akane
 
+## v0.3.1 · 2026-12-09
+
+- Cho phép Render Free lưu tài khoản trên Supabase, kèm SQL và hướng dẫn cấu hình.
+- Kiểm thử 10 lượt đăng nhập đồng thời và cách kho Supabase đọc, ghi, khóa và đặt lại mật khẩu.
+
 ## v0.3.0 · 2026-12-09
 
 - Thêm chọn sàn, mặt cắt X/Y/Z và đặt tâm xoay trong Viewer NWD.

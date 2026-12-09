@@ -9,7 +9,8 @@ import { root } from '../ops/common.mjs';
 
 const blank = { APS_CLIENT_ID: '', APS_CLIENT_SECRET: '', APS_URN: '', APS_REGION: 'US',
   AKANE_CLOUD: '0', AKANE_SAMPLE_LAN: '0', AKANE_FORCE_SAMPLE: '0', AKANE_PASSWORD_HASH: '',
-  AKANE_PUBLIC_URL: '', AKANE_APS_ISOLATED: '0', AKANE_ACCOUNTS_DB: '', AKANE_ADMIN_USERNAME: '' };
+  AKANE_PUBLIC_URL: '', AKANE_APS_ISOLATED: '0', AKANE_ACCOUNTS_DB: '', AKANE_ADMIN_USERNAME: '',
+  AKANE_SUPABASE_URL: '', AKANE_SUPABASE_SECRET_KEY: '' };
 
 async function temp(t) {
   const base = join(root, '.akane', 'tests');
@@ -217,12 +218,9 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
     const memberPassword = 'Fixture member password';
     const manage = (username, action, password = memberPassword) =>
       post('/admin/accounts', { action, username, password }, admin);
-    const viewers = [];
-    for (let i = 0; i < 10; i++) {
-      const name = 'viewer' + i;
-      assert.equal((await manage(name, 'create')).status, 303);
-      viewers.push(cookieFrom(await auth(name, memberPassword)));
-    }
+    const names = Array.from({ length: 10 }, (_, index) => 'viewer' + index);
+    for (const name of names) assert.equal((await manage(name, 'create')).status, 303);
+    const viewers = (await Promise.all(names.map((name) => auth(name, memberPassword)))).map(cookieFrom);
     assert.equal((await manage('viewer0', 'create')).status, 409);
     assert.equal((await send('/admin/accounts', { cookie: viewers[0] })).status, 403);
     assert.equal((await post('/admin/accounts', { action: 'lock', username: 'viewer1' }, viewers[0])).status, 403);

@@ -65,20 +65,30 @@ Giữ bản gốc trong OneDrive riêng hoặc nguồn mà chủ dự án chỉ 
 
 Chạy Node 24 trên môi trường HTTPS. Cấu hình `AKANE_CLOUD=1`, `AKANE_PUBLIC_URL` và HTTPS như phần dưới. Tạo **mật khẩu Admin mới** bằng `start.cmd password`. Đặt chuỗi băm vào `AKANE_PASSWORD_HASH` và tên Admin vào `AKANE_ADMIN_USERNAME`. Dùng tên dài 3–40 ký tự với chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang. Ký tự đầu là chữ hoặc số.
 
-Đặt `AKANE_ACCOUNTS_DB` là đường dẫn tuyệt đối đến tệp SQLite trong thư mục đã tạo trên ổ lưu bền vững. Ví dụ `/var/data/accounts.sqlite` nếu ổ được gắn vào `/var/data`. Chạy một instance Akane và sao lưu SQLite bằng công cụ hỗ trợ SQLite. Render Free dùng ổ tạm. Ổ bền vững trên Render cần dịch vụ trả phí. [Ổ bền vững của Render](https://render.com/docs/disks)
-
-Admin đăng nhập và mở **Quản lý tài khoản** để tạo, khóa, mở khóa hoặc đặt lại mật khẩu từng người. Khóa hoặc đặt lại mật khẩu thu hồi các phiên Akane của người đó. Token APS đã cấp vẫn có hạn dùng do APS quản lý. Khởi động lại máy chủ yêu cầu mọi người đăng nhập lại. Danh sách tài khoản vẫn được giữ trong SQLite.
+Admin đăng nhập và mở **Quản lý tài khoản** để tạo, khóa, mở khóa hoặc đặt lại mật khẩu từng người. Khóa hoặc đặt lại mật khẩu thu hồi các phiên Akane của người đó. Token APS đã cấp vẫn có hạn dùng do APS quản lý. Chạy một instance Akane. Sau khi máy chủ khởi động lại, người xem đăng nhập lại bằng tài khoản cũ.
 
 Mỗi máy chủ phục vụ một model đang dùng. Khi đổi NWD, kiểm tra bản chuyển đổi trong môi trường thử, sau đó cập nhật `APS_URN` và `APS_REGION` trên dịch vụ. Để quay lại, đặt lại cấu hình phiên bản trước. Xác minh bốn nhóm sàn, tìm một support thuộc phạm vi, đo, đặt tâm và zoom trên điện thoại sau khi thay model.
 
 Để thử trước khi phổ biến, dùng hai tài khoản để kiểm tra phân quyền Admin/Người xem. Khóa một tài khoản trong khi đang mở Viewer và kiểm tra lần lấy token tiếp theo bị từ chối. Sau đó mở cùng NWD bằng 5–10 phiên và kiểm tra chọn sàn, mặt cắt và zoom trên iPhone và Android.
+
+### Render Free + Supabase
+
+1. Mở dự án Supabase Free dùng cho Akane. Bật Data API cho schema `public` và chạy [script tạo bảng](db/supabase-accounts.sql) trong SQL Editor. Bảng lưu tên tài khoản, chuỗi băm mật khẩu và trạng thái khóa. Data API chỉ cấp quyền thao tác bảng cho server qua `service_role`.
+2. Trong môi trường của dịch vụ thử trên Render, đặt `AKANE_SUPABASE_URL` là URL dự án dạng `https://project-ref.supabase.co` và `AKANE_SUPABASE_SECRET_KEY` là khóa server dạng `sb_secret_…` từ Supabase. Để trống `AKANE_ACCOUNTS_DB`. Chỉ nhập khóa trong biến môi trường riêng của Render. [Khóa API Supabase](https://supabase.com/docs/guides/getting-started/api-keys)
+3. Trỏ dịch vụ thử đến nhánh tích hợp, cấu hình Admin và APS như trên rồi triển khai. Tạo người xem thử, đăng nhập, khởi động lại dịch vụ và đăng nhập lại bằng tài khoản đó để kiểm tra dữ liệu được giữ.
+
+Render Free có thể ngủ sau 15 phút không có truy cập. Supabase Free có thể tạm dừng dự án sau một tuần không hoạt động. Nếu Supabase báo dự án đã tạm dừng, mở lại dự án trong dashboard trước khi thử đăng nhập. [Render Free](https://render.com/docs/free) · [Supabase Free](https://supabase.com/pricing)
+
+### SQLite trên ổ lưu bền vững
+
+Đặt `AKANE_ACCOUNTS_DB` là đường dẫn tuyệt đối đến tệp SQLite trong thư mục đã tạo trên ổ lưu bền vững. Ví dụ `/var/data/accounts.sqlite` nếu ổ được gắn vào `/var/data`. Để trống hai biến Supabase và sao lưu bằng công cụ hỗ trợ SQLite. [Ổ bền vững của Render](https://render.com/docs/disks)
 
 ## Thử HTTPS miễn phí
 
 Dùng dịch vụ Node có HTTPS, chế độ miễn phí và triển khai thủ công. Render Free có khởi động nguội và ổ đĩa tạm. Tra hạn mức workspace, băng thông và build trước khi thử; dùng cấu hình tài khoản chặn phát sinh chi phí và không đưa NWD qua máy cloud. [Render Free](https://render.com/docs/free) · [HTTPS trên Render](https://render.com/docs/tls)
 
 1. Trên môi trường thử, cấu hình lệnh chạy **node server.mjs**, Node 22+ và **HOST=0.0.0.0** nếu nền tảng yêu cầu; dùng **PORT** do nền tảng cấp. Bật **AKANE_CLOUD=1** và **AKANE_PUBLIC_URL** là origin HTTPS đúng host, thay vì URL có path. Chỉ dùng ingress của nền tảng có TLS, ghi đè **X-Forwarded-Proto** và chặn truy cập HTTP trực tiếp vào backend. Cấu hình xác thực kể cả lần thử với mẫu.
-2. Khi dùng chế độ mật khẩu đội, tạo chuỗi băm qua **start.cmd password** (nhập kín). Lưu vào **AKANE_PASSWORD_HASH** và để trống **AKANE_ACCOUNTS_DB**, **AKANE_ADMIN_USERNAME**. Đổi hash và khởi động lại để thu hồi mọi cookie cũ. Cookie mặc định hết hạn sau 1 giờ, có thể đặt **AKANE_SESSION_SECONDS** tối đa 28.800 giây. Dùng nút **Đăng xuất** trong Viewer. Token APS đã cấp có hạn dùng do APS quản lý.
+2. Khi dùng chế độ mật khẩu đội, tạo chuỗi băm qua **start.cmd password** (nhập kín). Lưu vào **AKANE_PASSWORD_HASH** và để trống **AKANE_ADMIN_USERNAME** cùng các biến kho tài khoản. Đổi hash và khởi động lại để thu hồi mọi cookie cũ. Cookie mặc định hết hạn sau 1 giờ, có thể đặt **AKANE_SESSION_SECONDS** tối đa 28.800 giây. Dùng nút **Đăng xuất** trong Viewer. Token APS đã cấp có hạn dùng do APS quản lý.
 3. Xác minh trên Windows, tiếp đến URL HTTPS thử. Truy cập trực tiếp **/api/config**, **/api/token**, **/app.js** khi chưa đăng nhập phải bị từ chối. Kiểm tra đăng nhập, đăng xuất, hết phiên, thay mật khẩu và giới hạn thử sai. Lớp xác thực nằm ở **ops/auth.mjs** để có thể đổi sang tài khoản cá nhân. Dịch vụ thử không lưu dữ liệu phiên lâu dài.
 4. Với model thật, dùng APS có quyền xem và dữ liệu đã cô lập, kiểm tra token **viewables:read** với model được cấp và model ngoài phạm vi. Sau khi xác nhận cô lập đặt **AKANE_APS_ISOLATED=1**. Quyền **viewables:read** có thể bao phủ nhiều viewable của ứng dụng; kiểm chứng khả năng giới hạn từng model với cấu hình APS thực tế trước khi dùng. Giữ Client Secret phía server. [Quyền OAuth APS](https://aps.autodesk.com/en/docs/oauth/v2/overview/scopes)
 5. Cuối cùng thử trên Android dùng 4G và tắt Wi-Fi. Ghi thời gian vào sau khởi động nguội, thời gian mở model, độ trễ đổi góc, RAM đỉnh, CPU và lỗi. Thử hết hạn token và gián đoạn APS. Chạy lại bản deploy tốt nếu có lỗi. Xác nhận bản máy, bản triển khai, mô phỏng và trải nghiệm thiết bị riêng.

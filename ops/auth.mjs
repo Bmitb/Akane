@@ -18,9 +18,9 @@ function loginPage(accounts, failed = false) {
     + `<label>${accounts ? 'Mật khẩu' : 'Mật khẩu đội'} <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label> <button>Đăng nhập</button></form>`);
 }
 
-function accountsPage(accounts, message = '') {
+async function accountsPage(accounts, message = '') {
   // Usernames written to the store are restricted to validName.
-  const rows = accounts.list().map(({ username, enabled }) => `<li><strong>${username}</strong> · ${enabled ? 'Đang hoạt động' : 'Đã khóa'}
+  const rows = (await accounts.list()).map(({ username, enabled }) => `<li><strong>${username}</strong> · ${enabled ? 'Đang hoạt động' : 'Đã khóa'}
     <form method="post"><input type="hidden" name="username" value="${username}">
     <button name="action" value="${enabled ? 'lock' : 'unlock'}">${enabled ? 'Khóa' : 'Mở khóa'}</button></form>
     <details><summary>Đặt lại mật khẩu</summary><form method="post"><input type="hidden" name="username" value="${username}">
@@ -93,7 +93,9 @@ export function authorization({ publicUrl, passwordHash, accounts, adminName, se
         return send(303, '', 'text/plain', { Location: '/auth/login', 'Set-Cookie': setCookie('', 0) });
       }
       if (now >= renew) { attempts = 0; renew = now + 60_000; }
-      if (attempts >= 20 || inflight >= 2) return send(429, '{}', undefined, { 'Retry-After': '60' });
+      if (attempts >= 20 || inflight >= (accounts ? 10 : 2)) {
+        return send(429, '{}', undefined, { 'Retry-After': '60' });
+      }
       attempts++;
       inflight++;
       try {
@@ -101,12 +103,12 @@ export function authorization({ publicUrl, passwordHash, accounts, adminName, se
         if (!form) return;
         const name = (form.get('username') ?? '').trim().toLowerCase();
         const admin = Boolean(accounts && name === adminName);
-        const viewer = accounts && !admin && validName.test(name) ? accounts.find(name) : undefined;
+        const viewer = accounts && !admin && validName.test(name) ? await accounts.find(name) : undefined;
         const [, salt, encoded] = viewer ? passwordFormat.exec(viewer.password_hash) : match;
         const password = form.get('password') ?? '';
         const validPassword = password.length <= 256
           && timingSafeEqual(await derive(password, salt, 64), Buffer.from(encoded, 'hex'));
-        const latest = viewer && accounts.find(name);
+        const latest = viewer && await accounts.find(name);
         if (!validPassword || (accounts && !admin && (!latest?.enabled || latest.password_hash !== viewer.password_hash))) {
           return render(401, loginPage(accounts, true));
         }
@@ -126,7 +128,7 @@ export function authorization({ publicUrl, passwordHash, accounts, adminName, se
     req.akaneSessionActive = () => sessions.get(cookie) === current && current.until > Date.now();
     if (route === '/admin/accounts' && accounts) {
       if (!current.admin) return violation(send);
-      if (req.method === 'GET') return render(200, accountsPage(accounts));
+      if (req.method === 'GET') return render(200, await accountsPage(accounts));
       if (req.method !== 'POST') return send(405, '{}');
       if (req.headers.origin !== origin.origin) return violation(send);
       const form = await readForm(req, send);
@@ -134,20 +136,20 @@ export function authorization({ publicUrl, passwordHash, accounts, adminName, se
       if (!req.akaneSessionActive()) return send(401, '{}');
       const name = (form.get('username') ?? '').trim().toLowerCase();
       const action = form.get('action');
-      if (!validName.test(name) || name === adminName) return render(400, accountsPage(accounts, 'Tên tài khoản không hợp lệ.'));
+      if (!validName.test(name) || name === adminName) return render(400, await accountsPage(accounts, 'Tên tài khoản không hợp lệ.'));
       let changed;
       if (action === 'lock' || action === 'unlock') {
-        changed = accounts.enable(name, action === 'unlock');
+        changed = await accounts.enable(name, action === 'unlock');
       } else if (action === 'create' || action === 'reset') {
         const password = form.get('password') ?? '';
         if (password.length < 16 || password.length > 256) {
-          return render(400, accountsPage(accounts, 'Mật khẩu cần từ 16 đến 256 ký tự.'));
+          return render(400, await accountsPage(accounts, 'Mật khẩu cần từ 16 đến 256 ký tự.'));
         }
         const hash = await hashPassword(password);
         if (!req.akaneSessionActive()) return send(401, '{}');
-        changed = accounts[action](name, hash);
+        changed = await accounts[action](name, hash);
       } else return send(400, '{}');
-      if (!changed) return render(409, accountsPage(accounts, 'Tài khoản đã tồn tại hoặc không còn trong danh sách.'));
+      if (!changed) return render(409, await accountsPage(accounts, 'Tài khoản đã tồn tại hoặc không còn trong danh sách.'));
       if (action === 'lock' || action === 'reset') {
         for (const [id, session] of sessions) if (!session.admin && session.name === name) sessions.delete(id);
       }

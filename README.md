@@ -12,11 +12,11 @@ Mở **Công cụ 3D** để chọn sàn, xem mặt cắt theo trục X/Y/Z ho�
 | `public/viewer.js` | Nhận diện support trong 14 nhánh DDA, định vị và làm mờ vật che. |
 | `public/view-tools.js` | Nhận diện cụm sàn trong Selection Tree và tính mặt phẳng cắt theo tọa độ model. |
 | `server.mjs` | Phục vụ giao diện, cấu hình model và token APS sau khi kiểm tra phiên. |
-| `ops/auth.mjs`, `ops/accounts.mjs` | Đăng nhập, phân quyền Admin/Người xem và lưu tài khoản trong SQLite. |
+| `ops/auth.mjs`, `ops/supabase-accounts.mjs`, `ops/accounts.mjs` | Đăng nhập, phân quyền Admin/Người xem và lưu tài khoản bằng Supabase hoặc SQLite. |
 
 Phần lấy ý tưởng từ [Xem 3D](https://github.com/dangtuananh311004/nhac-thuoc/tree/5bcac71740ced38119729928ee6675eec20232a7/xem-3d) gồm bộ chọn sàn, mặt cắt và tâm xoay. Bộ chọn sàn dùng nhóm trong Selection Tree của NWD, độc lập với bộ lọc tìm support. Nếu NWD đổi tên nhóm, kiểm tra `indexDecks` và cập nhật bài thử tương ứng. Các nút sàn chỉ hiện khi Viewer nhận diện được nhóm.
 
-Chạy `node ops/check.mjs` để kiểm tra cú pháp và kiểm thử. Dùng Node 24 khi thử chế độ tài khoản riêng. Xem cách cấu hình và bàn giao trong [Hướng dẫn vận hành](VAN-HANH.md#tài-khoản-riêng).
+Chạy `node ops/check.mjs` để kiểm tra cú pháp và kiểm thử. Dùng Node 24 khi thử chế độ tài khoản riêng. Xem cách cấu hình trong [Hướng dẫn vận hành](VAN-HANH.md#tài-khoản-riêng), hoặc đi thẳng tới [Render Free + Supabase](VAN-HANH.md#render-free--supabase).
 
 ## Máy Windows mới
 
