@@ -127,13 +127,15 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   const host = 'akane.example.invalid';
   const origin = 'https://' + host;
   const password = 'Fixture correct password';
+  assert.match(await hashPassword('Fixture@1234'), /^scrypt1:/);
+  await assert.rejects(hashPassword('too short'), /12/);
   const oldHash = await hashPassword(password);
   const active = new Set();
-  const boot = async (hash, seconds) => {
+  const boot = async (hash, seconds, username = '') => {
     let stderr = '';
     const child = spawn(process.execPath, ['server.mjs'], { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...blank, HOST: '127.0.0.1', PORT: String(port), AKANE_CLOUD: '1',
-        AKANE_PUBLIC_URL: origin, AKANE_PASSWORD_HASH: hash, AKANE_SESSION_SECONDS: String(seconds) } });
+        AKANE_PUBLIC_URL: origin, AKANE_USERNAME: username, AKANE_PASSWORD_HASH: hash, AKANE_SESSION_SECONDS: String(seconds) } });
     active.add(child);
     child.stderr.on('data', (data) => { stderr += data; });
     await new Promise((resolve, reject) => {
@@ -196,6 +198,24 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   for (let i = 0; i < 20; i++) assert.equal((await login(password)).status, 401);
   assert.equal((await login('Fixture rotated password')).status, 429);
   await end(changed);
+
+  const username = 'doi-dda';
+  const configured = await boot(oldHash, 60, username);
+  const stylesheet = await send('/auth/login.css');
+  assert.equal(stylesheet.status, 200);
+  assert.match(stylesheet.headers['content-type'], /^text\/css/);
+  const loginAs = (name, value) => send('/auth/login', { method: 'POST',
+    body: new URLSearchParams({ username: name, password: value }).toString() });
+  assert.equal((await login(password)).status, 401);
+  assert.equal((await loginAs('another-user', password)).status, 401);
+  assert.equal((await loginAs(username, 'wrong password')).status, 401);
+  const sessions = await Promise.all(Array.from({ length: 10 }, () => loginAs(username, password)));
+  assert.ok(sessions.every((session) => session.status === 303));
+  const cookies = sessions.map((session) => session.headers['set-cookie'][0].split(';')[0]);
+  assert.equal(new Set(cookies).size, 10);
+  const configs = await Promise.all(cookies.map((cookie) => send('/api/config', { cookie })));
+  assert.ok(configs.every((config) => config.status === 200));
+  await end(configured);
 });
 
 test('hai lượt sửa, một push atomic, chốt lặp, từ chối và phục hồi cùng SHA', async (t) => {

@@ -10,7 +10,7 @@ try { loadEnvFile(fileURLToPath(new URL('./.env', import.meta.url))); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 const { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_URN, APS_REGION = 'US',
   HOST = '127.0.0.1', PORT = '4173', AKANE_CLOUD, AKANE_PUBLIC_URL,
-  AKANE_PASSWORD_HASH, AKANE_SESSION_SECONDS, AKANE_APS_ISOLATED, AKANE_SAMPLE_LAN,
+  AKANE_PASSWORD_HASH, AKANE_USERNAME, AKANE_SESSION_SECONDS, AKANE_APS_ISOLATED, AKANE_SAMPLE_LAN,
   AKANE_FORCE_SAMPLE, AKANE_INSTANCE } = process.env;
 const cloud = AKANE_CLOUD === '1';
 const requestedUrn = APS_URN?.replace(/^urn:/, '') ?? '';
@@ -26,7 +26,7 @@ if (cloud && urn && !modelScope && AKANE_APS_ISOLATED !== '1') {
 if (!cloud && !loopback.has(HOST) && (urn || AKANE_SAMPLE_LAN !== '1')) {
   throw new Error('Chỉ được bind ngoài loopback trong chế độ mẫu LAN đã bật hoặc cloud có xác thực.');
 }
-const authorize = cloud ? authorization({ publicUrl: AKANE_PUBLIC_URL, passwordHash: AKANE_PASSWORD_HASH,
+const authorize = cloud ? authorization({ publicUrl: AKANE_PUBLIC_URL, passwordHash: AKANE_PASSWORD_HASH, username: AKANE_USERNAME,
   seconds: AKANE_SESSION_SECONDS === undefined ? undefined : Number(AKANE_SESSION_SECONDS) }) : null;
 const addresses = new Set([...loopback, '[::1]', ...Object.values(networkInterfaces()).flat()
   .filter((entry) => entry.family === 'IPv4' && !entry.internal && (HOST === '0.0.0.0' || HOST === entry.address))

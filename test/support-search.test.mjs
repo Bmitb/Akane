@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { indexTree, SiteView } from '../public/viewer.js';
+import { indexTree, normalizeSearchCode, SiteView } from '../public/viewer.js';
+
+test('chuẩn hóa mã support dán từ bản vẽ vào ô tìm', () => {
+  assert.equal(normalizeSearchCode(' /ddcd – is ‑ cl − 0001 '), 'DDCD-IS-CL-0001');
+  assert.equal(normalizeSearchCode('I-WSP-TU-TT450/B1_F'), 'I-WSP-TU-TT450/B1_F');
+});
 
 test('tìm tên trong đúng nhánh DDA và giữ cách định vị support trên model', () => {
   const nodes = new Map([

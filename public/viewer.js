@@ -14,6 +14,10 @@ const isSupport = (kind) => kind?.startsWith('Support');
 const supportName = (name) => /^(?=.*\d)[\w.-]+$/i.test(name) && !/^(?:B\d+|[\d.]+)$/i.test(name);
 const objectName = (name) => /[a-z]/i.test(name) && !/^(?:[a-z ]+ \d+ of |B\d+$)/i.test(name);
 
+export function normalizeSearchCode(value) {
+  return clean(value).replace(/\s*[-‐‑‒–—−]\s*/g, '-').toUpperCase();
+}
+
 export function indexTree(tree) {
   const index = new Map();
   const pending = [[tree.getRootId(), '', undefined]];
@@ -64,7 +68,7 @@ export class SiteView {
     this.tree = model.getInstanceTree();
     this.index = sample ? new Map([...sample.entries].filter(([, item]) => item.kind)) : indexTree(this.tree);
     this.searchEntries = [...this.index.values()]
-      .map((item) => ({ ...item, code: item.name.toUpperCase() }))
+      .map((item) => ({ ...item, code: normalizeSearchCode(item.name) }))
       .sort((a, b) => a.code.localeCompare(b.code));
     this.list = model.getFragmentList();
     this.cache = new Map();

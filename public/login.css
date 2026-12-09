@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter", system-ui, sans-serif;
+  color: #effbf7;
+  background: #102024;
+}
+* { box-sizing: border-box; }
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: clamp(18px, 5vw, 48px);
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 65% 18%, #284745 0, transparent 62%),
+    repeating-linear-gradient(90deg, #7cf1cd0a 0 1px, transparent 1px 52px),
+    repeating-linear-gradient(#7cf1cd0a 0 1px, transparent 1px 52px),
+    #0e1b20;
+}
+.login {
+  width: min(100%, 424px);
+  padding: clamp(24px, 7vw, 38px);
+  border: 1px solid #45635e;
+  border-top: 2px solid #91efce;
+  border-radius: 18px;
+  background: #152629;
+  box-shadow: 0 24px 70px #060d12a6;
+}
+.brand {
+  margin: 0 0 28px;
+  color: #a0f2d7;
+  font-size: .82rem;
+  font-weight: 800;
+  letter-spacing: .22em;
+}
+.brand span { color: #c7ded9; font-weight: 550; letter-spacing: .12em; }
+h1 { margin: 0; font-size: clamp(2rem, 7vw, 2.45rem); line-height: 1.08; letter-spacing: -.045em; }
+.intro { margin: 10px 0 28px; color: #bad1cd; line-height: 1.5; }
+form { display: grid; gap: 8px; }
+label { font-size: .9rem; font-weight: 650; }
+input, button { width: 100%; min-height: 50px; border-radius: 8px; font: inherit; }
+input { padding: 10px 12px; margin-bottom: 9px; border: 1px solid #54726d; background: #0e1b20; color: inherit; }
+input:focus-visible, button:focus-visible { outline: 2px solid #a0f2d7; outline-offset: 3px; }
+button { margin-top: 5px; border: 1px solid transparent; background: #9aefcf; color: #102822; font-weight: 750; cursor: pointer; }
+button:hover { background: #b9f8e2; }
+.error { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #9a635f; border-radius: 8px; background: #3b2627; color: #ffd9d6; font-size: .9rem; }

@@ -1,5 +1,5 @@
 import { createSample } from './sample.js';
-import { BUILD, SiteView, VERSION } from './viewer.js';
+import { BUILD, normalizeSearchCode, SiteView, VERSION } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
 const angles = [...document.querySelectorAll('[data-angle]')];
@@ -155,9 +155,9 @@ function hideResults() {
 
 function results() {
   const panel = $('results');
-  const query = $('query').value.trim().replace(/^\/+/, '').toUpperCase();
+  const query = normalizeSearchCode($('query').value);
   const rank = (name) => name === query ? 0 : name.startsWith(query) ? 1 : 2;
-  const matches = site.searchEntries.filter(({ code }) => code.includes(query));
+  const matches = query ? site.searchEntries.filter(({ code }) => code.includes(query)) : site.searchEntries;
   if (query) matches.sort((a, b) => rank(a.code) - rank(b.code) || a.code.localeCompare(b.code));
   const status = document.createElement('div');
   status.className = 'result-count';
