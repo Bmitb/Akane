@@ -9,7 +9,7 @@ import { root } from '../ops/common.mjs';
 
 const blank = { APS_CLIENT_ID: '', APS_CLIENT_SECRET: '', APS_URN: '', APS_REGION: 'US',
   AKANE_CLOUD: '0', AKANE_SAMPLE_LAN: '0', AKANE_FORCE_SAMPLE: '0', AKANE_PASSWORD_HASH: '',
-  AKANE_PUBLIC_URL: '', AKANE_APS_ISOLATED: '0' };
+  AKANE_PUBLIC_URL: '', AKANE_APS_ISOLATED: '0', AKANE_ACCOUNTS_DB: '', AKANE_ADMIN_USERNAME: '' };
 
 async function temp(t) {
   const base = join(root, '.akane', 'tests');
@@ -129,11 +129,11 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   const password = 'Fixture correct password';
   const oldHash = await hashPassword(password);
   const active = new Set();
-  const boot = async (hash, seconds) => {
+  const boot = async (hash, seconds, extra = {}, args = []) => {
     let stderr = '';
-    const child = spawn(process.execPath, ['server.mjs'], { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    const child = spawn(process.execPath, [...args, 'server.mjs'], { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, ...blank, HOST: '127.0.0.1', PORT: String(port), AKANE_CLOUD: '1',
-        AKANE_PUBLIC_URL: origin, AKANE_PASSWORD_HASH: hash, AKANE_SESSION_SECONDS: String(seconds) } });
+        AKANE_PUBLIC_URL: origin, AKANE_PASSWORD_HASH: hash, AKANE_SESSION_SECONDS: String(seconds), ...extra } });
     active.add(child);
     child.stderr.on('data', (data) => { stderr += data; });
     await new Promise((resolve, reject) => {
@@ -196,6 +196,50 @@ test('cloud kiểm tra HTTPS, cổng truy cập, phiên, đổi mật khẩu và
   for (let i = 0; i < 20; i++) assert.equal((await login(password)).status, 401);
   assert.equal((await login('Fixture rotated password')).status, 429);
   await end(changed);
+
+  await t.test('Admin quản lý người xem, thu hồi phiên và giữ tài khoản qua lần khởi động lại', async () => {
+    const options = {
+      AKANE_ACCOUNTS_DB: join(await temp(t), 'accounts.sqlite'), AKANE_ADMIN_USERNAME: 'admin',
+      APS_CLIENT_ID: 'fixture', APS_CLIENT_SECRET: 'fixture',
+      APS_URN: Buffer.from('urn:adsk.objects:os.object:fixture/ddamodel.nwd').toString('base64url')
+    };
+    const mockedAps = 'data:text/javascript,' + encodeURIComponent(
+      'globalThis.fetch = async () => Response.json({ access_token: "fixture", expires_in: 900 });');
+    const accountServer = await boot(oldHash, 60, options, ['--import', mockedAps]);
+    const post = (path, fields, cookie) => send(path, { method: 'POST', cookie, body: new URLSearchParams(fields).toString() });
+    const auth = (username, password) => post('/auth/login', { username, password });
+    const cookieFrom = (response) => {
+      assert.equal(response.status, 303);
+      return response.headers['set-cookie'][0].split(';')[0];
+    };
+    assert.equal((await login(password)).status, 401);
+    const admin = cookieFrom(await auth('admin', password));
+    const memberPassword = 'Fixture member password';
+    const manage = (username, action, password = memberPassword) =>
+      post('/admin/accounts', { action, username, password }, admin);
+    const viewers = [];
+    for (let i = 0; i < 10; i++) {
+      const name = 'viewer' + i;
+      assert.equal((await manage(name, 'create')).status, 303);
+      viewers.push(cookieFrom(await auth(name, memberPassword)));
+    }
+    assert.equal((await manage('viewer0', 'create')).status, 409);
+    assert.equal((await send('/admin/accounts', { cookie: viewers[0] })).status, 403);
+    assert.equal((await post('/admin/accounts', { action: 'lock', username: 'viewer1' }, viewers[0])).status, 403);
+    const reads = await Promise.all(viewers.map((cookie) => send('/api/token', { cookie })));
+    assert.ok(reads.every(({ status }) => status === 200));
+    assert.equal((await manage('viewer0', 'lock')).status, 303);
+    assert.equal((await send('/api/token', { cookie: viewers[0] })).status, 401);
+    assert.equal((await auth('viewer0', memberPassword)).status, 401);
+    assert.equal((await manage('viewer1', 'reset', 'New fixture password')).status, 303);
+    assert.equal((await send('/api/config', { cookie: viewers[1] })).status, 401);
+    await end(accountServer);
+    await boot(oldHash, 60, options, ['--import', mockedAps]);
+    assert.equal((await auth('viewer0', memberPassword)).status, 401);
+    assert.equal((await auth('viewer1', memberPassword)).status, 401);
+    const afterRestart = cookieFrom(await auth('viewer1', 'New fixture password'));
+    assert.equal((await send('/api/token', { cookie: afterRestart })).status, 200);
+  });
 });
 
 test('hai lượt sửa, một push atomic, chốt lặp, từ chối và phục hồi cùng SHA', async (t) => {

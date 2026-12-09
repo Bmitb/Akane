@@ -1,5 +1,11 @@
 # Nhật ký Akane
 
+## v0.3.0 · 2026-12-09
+
+- Thêm chọn sàn, mặt cắt X/Y/Z và đặt tâm xoay trong Viewer NWD.
+- Thêm tài khoản riêng với quyền Admin và Người xem, lưu trên SQLite khi bật chế độ tài khoản.
+- Bổ sung hướng dẫn mở rộng Viewer, cấu hình tài khoản và đổi model trong tài liệu vận hành.
+
 ## v0.2.0 · 2026-12-09
 
 - Tìm theo tên trong 14 nhánh đã chọn, định vị theo kết quả, điều chỉnh zoom cảm ứng và dùng token APS giới hạn theo model trên cloud.

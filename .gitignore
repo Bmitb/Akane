@@ -18,4 +18,6 @@ node_modules/
 *.har
 *.sqlite
 *.sqlite3
+*.sqlite-*
+*.sqlite3-*
 *_private/

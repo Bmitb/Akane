@@ -1,5 +1,5 @@
 export const VERSION = '7.117.0';
-export const BUILD = '9';
+export const BUILD = '10';
 const elevations = { below: -65, side: 0, above: 65 };
 const kinds = { LADDERSUP: 'Support thang cáp', TRAYSUP: 'Support máng cáp', TRAYSUPP: 'Support máng cáp',
   LGHTSUP: 'Support đèn', SUPP: 'Support', SUPPORT: 'Support', SUPPORTS: 'Support',

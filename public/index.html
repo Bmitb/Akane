@@ -37,11 +37,26 @@
         <button id="surround" aria-pressed="false" disabled>Xem xung quanh</button>
         <button id="measure" aria-pressed="false" disabled>Đo khe hở</button>
       </div>
+      <details id="view-tools" class="view-tools" hidden>
+        <summary>Công cụ 3D</summary>
+        <div class="view-options">
+          <label>Sàn <select id="floor"><option value="">Tất cả</option></select></label>
+          <button id="pivot" type="button" aria-pressed="false">Đặt tâm xoay</button>
+          <label>Mặt cắt <select id="section-axis"><option value="">Tắt</option><option>x</option><option>y</option><option>z</option></select></label>
+          <div class="section-options" id="section-options" hidden>
+            <input id="section-position" type="range" min="0" max="1000" value="500" aria-label="Vị trí mặt cắt">
+            <button id="section-reverse" type="button" aria-pressed="false">Đảo phía</button>
+          </div>
+        </div>
+      </details>
       <div class="feedback">
         <div class="notice" id="notice" role="status">Đang tải Autodesk Viewer…</div>
         <div class="metrics" id="metrics" aria-live="off"></div>
       </div>
-      <a href="/auth/logout" id="logout" hidden>Đăng xuất</a>
+      <div class="account-links">
+        <a href="/admin/accounts" id="accounts" hidden>Quản lý tài khoản</a>
+        <a href="/auth/logout" id="logout" hidden>Đăng xuất</a>
+      </div>
     </section>
   </main>
 </body>

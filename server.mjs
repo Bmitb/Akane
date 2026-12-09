@@ -10,7 +10,8 @@ try { loadEnvFile(fileURLToPath(new URL('./.env', import.meta.url))); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
 const { APS_CLIENT_ID, APS_CLIENT_SECRET, APS_URN, APS_REGION = 'US',
   HOST = '127.0.0.1', PORT = '4173', AKANE_CLOUD, AKANE_PUBLIC_URL,
-  AKANE_PASSWORD_HASH, AKANE_SESSION_SECONDS, AKANE_APS_ISOLATED, AKANE_SAMPLE_LAN,
+  AKANE_PASSWORD_HASH, AKANE_SESSION_SECONDS, AKANE_ACCOUNTS_DB, AKANE_ADMIN_USERNAME,
+  AKANE_APS_ISOLATED, AKANE_SAMPLE_LAN,
   AKANE_FORCE_SAMPLE, AKANE_INSTANCE } = process.env;
 const cloud = AKANE_CLOUD === '1';
 const requestedUrn = APS_URN?.replace(/^urn:/, '') ?? '';
@@ -26,14 +27,18 @@ if (cloud && urn && !modelScope && AKANE_APS_ISOLATED !== '1') {
 if (!cloud && !loopback.has(HOST) && (urn || AKANE_SAMPLE_LAN !== '1')) {
   throw new Error('Chỉ được bind ngoài loopback trong chế độ mẫu LAN đã bật hoặc cloud có xác thực.');
 }
+if (cloud && AKANE_ADMIN_USERNAME && !AKANE_ACCOUNTS_DB) throw new Error('Thiếu AKANE_ACCOUNTS_DB cho chế độ tài khoản riêng.');
+const accounts = cloud && AKANE_ACCOUNTS_DB
+  ? (await import('./ops/accounts.mjs')).openAccounts(AKANE_ACCOUNTS_DB) : null;
 const authorize = cloud ? authorization({ publicUrl: AKANE_PUBLIC_URL, passwordHash: AKANE_PASSWORD_HASH,
+  accounts, adminName: AKANE_ADMIN_USERNAME,
   seconds: AKANE_SESSION_SECONDS === undefined ? undefined : Number(AKANE_SESSION_SECONDS) }) : null;
 const addresses = new Set([...loopback, '[::1]', ...Object.values(networkInterfaces()).flat()
   .filter((entry) => entry.family === 'IPv4' && !entry.internal && (HOST === '0.0.0.0' || HOST === entry.address))
   .map((entry) => entry.address)]);
 const files = { '/': ['index.html', 'text/html'], '/ui.css': ['ui.css', 'text/css'],
   '/app.js': ['app.js', 'text/javascript'], '/viewer.js': ['viewer.js', 'text/javascript'],
-  '/sample.js': ['sample.js', 'text/javascript'] };
+  '/sample.js': ['sample.js', 'text/javascript'], '/view-tools.js': ['view-tools.js', 'text/javascript'] };
 const assets = new Map(await Promise.all(Object.entries(files).map(async ([route, [name, type]]) =>
   [route, [await readFile(new URL('./public/' + name, import.meta.url)), type]])));
 const health = JSON.stringify({ app: 'KMA Viewer', version: await version(),
@@ -73,8 +78,12 @@ http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, 
     }
     if (req.method !== 'GET') return send(405, '{}');
     if (path === '/api/health') return send(200, health);
-    if (path === '/api/config') return send(200, JSON.stringify({ urn, region: APS_REGION, cloud }));
-    if (path === '/api/token' && urn) return send(200, JSON.stringify(await getToken()));
+    if (path === '/api/config') return send(200, JSON.stringify({ urn, region: APS_REGION, cloud, admin: req.akaneAdmin === true }));
+    if (path === '/api/token' && urn) {
+      const access = await getToken();
+      if (cloud && !req.akaneSessionActive()) return send(401, '{}');
+      return send(200, JSON.stringify(access));
+    }
     if (!assets.has(path)) return send(404, '{}');
     const [body, type] = assets.get(path);
     send(200, body, type);

@@ -1,4 +1,5 @@
 import { createSample } from './sample.js';
+import { indexDecks, sectionPlane } from './view-tools.js';
 import { BUILD, SiteView, VERSION } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,7 @@ let viewer, site, measure, enabled = false, automatic = true, timer, selectionSt
 let locateTime, updateTime, lastPose;
 let touchActive = false, pinchFrame = 0;
 let sourceLabel;
+let decks, sectionBounds;
 const setPressed = (id, state) => $(id).setAttribute('aria-pressed', String(state));
 const isMeasuring = () => measure?.isActive() === true;
 function setAngle(key, frameSelection = false) {
@@ -104,7 +106,7 @@ function mobileGesture(event) {
     mobileGesture.drag = { x: event.deltaX, y: event.deltaY };
     const target = nav.getTarget().clone();
     const offset = nav.getPosition().clone().sub(target);
-    if (enabled) {
+    if (enabled || $('pivot').dataset.active === 'true') {
       const up = nav.getWorldUpVector().clone().normalize();
       offset.applyAxisAngle(up, -dx * .005);
       const right = new site.T.Vector3().crossVectors(up, offset).normalize();
@@ -126,6 +128,8 @@ function mobileGesture(event) {
 }
 
 function choose(item, keepView = false) {
+  setPressed('pivot', false);
+  delete $('pivot').dataset.active;
   if (isMeasuring()) measure.deactivate();
   setPressed('measure', false);
   try {
@@ -179,7 +183,11 @@ function results() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = [item.name, item.kind, item.zone].filter(Boolean).join(' · ');
-      button.addEventListener('click', () => choose(item));
+      button.addEventListener('click', () => {
+        const floor = $('floor').value;
+        if (floor && !item.zone?.endsWith('-' + floor)) setFloor('');
+        choose(item);
+      });
       items.append(button);
       shown++;
     }
@@ -200,8 +208,9 @@ async function launch() {
   const config = await fetch('/api/config');
   if (config.status === 401) return window.location.assign('/auth/login');
   if (!config.ok) throw new Error('Không đọc được cấu hình Viewer.');
-  const { urn, region, cloud } = await config.json();
+  const { urn, region, cloud, admin } = await config.json();
   $('logout').hidden = !cloud;
+  $('accounts').hidden = !admin;
   const av = window.Autodesk?.Viewing;
   if (!av) throw new Error('Không tải được thư viện Autodesk. Kiểm tra mạng rồi tải lại trang.');
   let options = { env: 'Local', useADP: false };
@@ -260,6 +269,14 @@ async function launch() {
     if (sample) viewer.setProgressiveRendering(false);
   }
   site = new SiteView(viewer, model, sample, T, mobile);
+  decks = indexDecks(site.tree);
+  for (const [code, ids] of decks) {
+    if (ids.length) $('floor').add(new Option(code, code));
+  }
+  $('floor').disabled = $('floor').options.length === 1;
+  $('view-tools').hidden = false;
+  sectionBounds = model.getBoundingBox();
+  viewer.setGhosting(false);
   const hasTags = site.index.size > 0;
   if (!sample) {
     document.title = 'Akane | DDA';
@@ -300,6 +317,20 @@ async function launch() {
     const pointer = event.pointers?.[0] ?? event;
     const rect = viewer.canvas.getBoundingClientRect();
     const hit = viewer.hitTest(pointer.clientX - rect.left, pointer.clientY - rect.top, false);
+    if ($('pivot').getAttribute('aria-pressed') === 'true') {
+      if (!hit?.intersectPoint || (hit.model && hit.model !== site.model)) {
+        notice('Chạm vào bề mặt model để đặt tâm xoay.');
+        return true;
+      }
+      const nav = viewer.navigation;
+      nav.setView(nav.getPosition().clone(), hit.intersectPoint);
+      nav.setPivotPoint(hit.intersectPoint);
+      nav.setPivotSetFlag(true);
+      setPressed('pivot', false);
+      $('pivot').dataset.active = 'true';
+      notice('Đã đặt tâm xoay.');
+      return true;
+    }
     if (!hit || (hit.model && hit.model !== site.model)) return false;
     const id = site.objectId(hit);
     const tag = site.parentTag(id);
@@ -341,25 +372,57 @@ for (const button of angles) button.onclick = () => {
   settled();
 };
 $('deck').onclick = () => {
+  $('section-axis').value = '';
+  applySection();
+  setFloor('');
   if (site.sample) choose(site.index.get(101));
-  else {
-    if (isMeasuring()) measure.deactivate();
+};
+
+function setFloor(code) {
+  $('floor').value = code;
+  setPressed('pivot', false);
+  delete $('pivot').dataset.active;
+  if (isMeasuring()) measure.deactivate();
+  setPressed('measure', false);
+  enabled = false;
+  setPressed('surround', false);
+  site.resetSelection();
+  viewer.clearSelection();
+  viewer.isolate(decks.get(code) ?? null, site.model);
+  $('surround').disabled = true;
+  $('selected').textContent = site.index.size ? 'Chọn support hoặc tuyến' : 'Chạm vật thể để chọn';
+  $('mode').textContent = '';
+  for (const button of angles) button.setAttribute('aria-pressed', 'false');
+  clearTimeout(timer);
+  locateTime = updateTime = selectionStarted = undefined;
+  metrics();
+  notice('');
+  if (code) viewer.fitToView(decks.get(code), site.model);
+  else site.fitOverview();
+}
+
+function applySection() {
+  const axis = $('section-axis').value;
+  $('section-options').hidden = !axis;
+  viewer.setCutPlanes(sectionPlane(site.T, sectionBounds, axis, Number($('section-position').value) / 1000,
+    $('section-reverse').getAttribute('aria-pressed') === 'true'));
+}
+
+$('floor').onchange = (event) => setFloor(event.currentTarget.value);
+$('section-axis').onchange = applySection;
+$('section-position').oninput = applySection;
+$('section-reverse').onclick = () => {
+  setPressed('section-reverse', $('section-reverse').getAttribute('aria-pressed') !== 'true');
+  applySection();
+};
+$('pivot').onclick = () => {
+  if (isMeasuring()) {
+    measure.deactivate();
     setPressed('measure', false);
-    enabled = false;
-    setPressed('surround', false);
-    site.resetSelection();
-    viewer.clearSelection();
-    viewer.showAll();
-    $('surround').disabled = true;
-    $('selected').textContent = site.index.size ? 'Chọn support hoặc tuyến' : 'Chạm vật thể để chọn';
-    $('mode').textContent = '';
-    for (const button of angles) button.setAttribute('aria-pressed', 'false');
-    clearTimeout(timer);
-    locateTime = updateTime = selectionStarted = undefined;
-    metrics();
-    notice('');
-    site.fitOverview();
   }
+  const armed = $('pivot').getAttribute('aria-pressed') !== 'true';
+  setPressed('pivot', armed);
+  notice(armed ? 'Chạm vào bề mặt model để đặt tâm xoay.' : '');
 };
 $('query').addEventListener('input', () => results());
 $('query').addEventListener('focus', () => results());
@@ -383,6 +446,7 @@ $('surround').onclick = () => {
 };
 $('measure').onclick = async () => {
   try {
+    setPressed('pivot', false);
     $('measure').disabled = true;
     measure ??= await viewer.loadExtension('Autodesk.Measure');
     if (isMeasuring()) {
