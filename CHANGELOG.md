@@ -1,5 +1,10 @@
 # Nhật ký Akane
 
+## v0.2.0 · 2026-12-09
+
+- Tìm theo tên trong 14 nhánh đã chọn, định vị theo kết quả, điều chỉnh zoom cảm ứng và dùng token APS giới hạn theo model trên cloud.
+- Kiểm tra: Đạt sáu bài tự động. Thử model DDA và hình học mẫu bằng Chrome giả lập Pixel 7.
+
 ## v0.1.1 · 2026-12-07
 
 - Sửa chính sách của biểu mẫu để Chrome giữ Origin khi POST cùng trang và server tiếp tục kiểm tra Origin.

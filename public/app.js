@@ -1,14 +1,19 @@
 import { createSample } from './sample.js';
-import { BUILD, findMainDeck, SiteView, VERSION } from './viewer.js';
+import { BUILD, SiteView, VERSION } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
 const angles = [...document.querySelectorAll('[data-angle]')];
 const notice = (message) => { $('notice').textContent = message; };
-let viewer, site, preset, measure, enabled = false, automatic = true, timer, selectionStarted, cameraChanged;
+let viewer, site, measure, enabled = false, automatic = true, timer, selectionStarted, cameraChanged;
 let locateTime, updateTime, lastPose;
+let touchActive = false, pinchFrame = 0;
 let sourceLabel;
 const setPressed = (id, state) => $(id).setAttribute('aria-pressed', String(state));
 const isMeasuring = () => measure?.isActive() === true;
+function setAngle(key, frameSelection = false) {
+  if (!site.setAngle(key, frameSelection)) return;
+  for (const button of angles) button.setAttribute('aria-pressed', String(button.dataset.angle === key));
+}
 function metrics() {
   $('metrics').textContent = [
     locateTime != null && `Định vị ${locateTime} ms`,
@@ -31,6 +36,7 @@ function update() {
 
 function settled() {
   clearTimeout(timer);
+  if (touchActive) return;
   timer = setTimeout(() => {
     if (selectionStarted != null) {
       locateTime = Math.round((cameraChanged ?? performance.now()) - selectionStarted);
@@ -45,7 +51,81 @@ function settled() {
   }, site.useScreenDoor ? 230 : 140);
 }
 
-function choose(item) {
+function applyPinch() {
+  pinchFrame = 0;
+  const pinch = mobileGesture.pinch;
+  if (pinch.scale === pinch.appliedScale) return;
+  const { center, offset, scale } = pinch;
+  viewer.navigation.setView(offset.clone().multiplyScalar(1 / scale).add(center), center);
+  pinch.appliedScale = scale;
+}
+
+function finishPinch(applyLastMove) {
+  cancelAnimationFrame(pinchFrame);
+  if (pinchFrame && applyLastMove) applyPinch();
+  pinchFrame = 0;
+  mobileGesture.pinch = undefined;
+  touchActive = false;
+  settled();
+}
+
+function mobileGesture(event) {
+  const nav = viewer.navigation;
+  const canvas = viewer.canvas;
+  const type = event.type;
+  const fingers = event.pointers ?? [];
+  const gap = fingers.length === 2
+    ? Math.hypot(fingers[0].clientX - fingers[1].clientX, fingers[0].clientY - fingers[1].clientY) : 0;
+
+  if (type === 'pinchstart' || (type === 'pinchmove' && !mobileGesture.pinch)) {
+    touchActive = true;
+    clearTimeout(timer);
+    mobileGesture.drag = undefined;
+    const center = nav.getTarget().clone();
+    const offset = nav.getPosition().clone().sub(center);
+    mobileGesture.pinch = { gap, center, offset, scale: 1, appliedScale: 1 };
+  } else if (type === 'pinchmove' && gap) {
+    const pinch = mobileGesture.pinch;
+    pinch.gap ||= gap;
+    const width = Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
+    pinch.scale = Math.max(.65, Math.min(1.6, 1 + (gap - pinch.gap) * .45 / width));
+    if (!pinchFrame) pinchFrame = requestAnimationFrame(applyPinch);
+  } else if (type === 'pinchend') {
+    finishPinch(true);
+  } else if (type === 'pinchcancel') {
+    finishPinch(false);
+  } else if (type === 'dragstart' && fingers.length === 1 && !mobileGesture.pinch) {
+    touchActive = true;
+    clearTimeout(timer);
+    mobileGesture.drag = { x: event.deltaX, y: event.deltaY };
+  } else if (type === 'dragmove' && fingers.length === 1 && !mobileGesture.pinch && mobileGesture.drag) {
+    const dx = event.deltaX - mobileGesture.drag.x;
+    const dy = event.deltaY - mobileGesture.drag.y;
+    mobileGesture.drag = { x: event.deltaX, y: event.deltaY };
+    const target = nav.getTarget().clone();
+    const offset = nav.getPosition().clone().sub(target);
+    if (enabled) {
+      const up = nav.getWorldUpVector().clone().normalize();
+      offset.applyAxisAngle(up, -dx * .005);
+      const right = new site.T.Vector3().crossVectors(up, offset).normalize();
+      const pitched = offset.clone().applyAxisAngle(right, -dy * .005);
+      if (Math.abs(pitched.clone().normalize().dot(up)) < .995) offset.copy(pitched);
+      nav.setView(offset.add(target), target);
+      nav.orientCameraUp();
+    } else {
+      nav.panRelative(-dx / Math.max(1, canvas.clientWidth), dy / Math.max(1, canvas.clientHeight), offset.length());
+    }
+  } else if (type === 'dragend' && mobileGesture.drag) {
+    mobileGesture.drag = undefined;
+    if (!mobileGesture.pinch) {
+      touchActive = false;
+      settled();
+    }
+  }
+  return /^(?:drag|pan|pinch|rotate)/.test(type);
+}
+
+function choose(item, keepView = false) {
   if (isMeasuring()) measure.deactivate();
   setPressed('measure', false);
   try {
@@ -57,10 +137,11 @@ function choose(item) {
     $('mode').textContent = item.kind;
     $('query').value = '';
     $('query').blur();
-    $('results').hidden = true;
+    hideResults();
     for (const button of angles) button.disabled = false;
     $('surround').disabled = false;
-    site.setAngle('below');
+    notice('');
+    if (!keepView) setAngle('below', true);
     settled();
   } catch (error) {
     selectionStarted = undefined;
@@ -68,21 +149,51 @@ function choose(item) {
   }
 }
 
-function results(showExamples = true) {
-  const query = $('query').value.trim().replace(/^\//, '').toUpperCase();
-  const candidates = [...site.index.values()].filter(({ name }) => name.toUpperCase().includes(query));
-  candidates.sort((a, b) => Number(b.name.toUpperCase() === query) - Number(a.name.toUpperCase() === query));
+function hideResults() {
+  $('results').hidden = true;
+}
+
+function results() {
   const panel = $('results');
-  panel.replaceChildren();
-  panel.hidden = !query && !showExamples;
-  for (const item of candidates.slice(0, 12)) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = item.name + ' · ' + item.kind;
-    button.addEventListener('click', () => choose(item));
-    panel.append(button);
+  const query = $('query').value.trim().replace(/^\/+/, '').toUpperCase();
+  const rank = (name) => name === query ? 0 : name.startsWith(query) ? 1 : 2;
+  const matches = site.searchEntries.filter(({ code }) => code.includes(query));
+  if (query) matches.sort((a, b) => rank(a.code) - rank(b.code) || a.code.localeCompare(b.code));
+  const status = document.createElement('div');
+  status.className = 'result-count';
+  status.setAttribute('role', 'status');
+  panel.replaceChildren(status);
+  panel.hidden = false;
+  panel.scrollTop = 0;
+  if (!matches.length) {
+    status.textContent = 'Không tìm thấy mã trong Selection Tree';
+    return;
   }
-  if (!candidates.length) panel.textContent = 'Không tìm thấy tag trên Main Deck';
+  const more = document.createElement('button');
+  more.type = 'button';
+  let shown = 0;
+  function nextPage() {
+    const items = document.createDocumentFragment();
+    const previous = shown;
+    for (const item of matches.slice(shown, shown + 30)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = [item.name, item.kind, item.zone].filter(Boolean).join(' · ');
+      button.addEventListener('click', () => choose(item));
+      items.append(button);
+      shown++;
+    }
+    const firstNewResult = items.firstElementChild;
+    panel.append(items);
+    status.textContent = shown === matches.length ? `${shown} mục` : `${shown} / ${matches.length} mục`;
+    if (shown < matches.length) {
+      more.textContent = `Xem thêm ${Math.min(30, matches.length - shown)}`;
+      panel.append(more);
+    } else more.remove();
+    if (previous) firstNewResult.focus();
+  }
+  more.addEventListener('click', nextPage);
+  nextPage();
 }
 
 async function launch() {
@@ -117,6 +228,9 @@ async function launch() {
     disabledExtensions: { explode: true, firstPerson: true, bimWalk: true }
   });
   if (viewer.start() > 0) throw new Error('Thiết bị chưa mở được WebGL.');
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width && entry.contentRect.height) viewer.resize();
+  }).observe($('viewer'));
   const mobile = av.isMobileDevice();
   viewer.setBackgroundColor(27, 44, 52, 17, 29, 35);
   viewer.setGroundShadow(false);
@@ -125,8 +239,8 @@ async function launch() {
   if (!T) throw new Error('Không khởi tạo được thư viện hình học của Viewer.');
   let model, sample;
   if (urn) {
-    notice('Đang tải model KMA từ Autodesk…');
-    sourceLabel = 'KMA · Model APS';
+    notice('Đang tải model DDA từ Autodesk…');
+    sourceLabel = 'DDA · Model APS';
     const doc = await new Promise((resolve, reject) => av.Document.load('urn:' + urn, resolve,
       (code) => reject(new Error('Không đọc được model APS. Mã lỗi ' + code + '.'))));
     const root = doc.getRoot();
@@ -135,8 +249,6 @@ async function launch() {
     model = await viewer.loadDocumentNode(doc, geometry, { useConsolidation: false });
     await viewer.waitForLoadDone({ geometry: true, propDb: true });
     if (!model.getInstanceTree()) throw new Error('Bản chuyển đổi chưa cung cấp cây đối tượng.');
-    preset = findMainDeck(doc, model, viewer);
-    if (preset) viewer.impl.setViewFromCamera(preset, true, true);
   } else {
     sourceLabel = 'Hình học mẫu';
     sample = await createSample(viewer, T);
@@ -148,15 +260,25 @@ async function launch() {
     if (sample) viewer.setProgressiveRendering(false);
   }
   site = new SiteView(viewer, model, sample, T, mobile);
+  const hasTags = site.index.size > 0;
+  if (!sample) {
+    document.title = 'Akane | DDA';
+    $('brand').textContent = 'DDA';
+    site.fitOverview();
+    for (const button of angles) button.disabled = false;
+  }
   document.documentElement.dataset.viewer = VERSION;
   document.documentElement.dataset.build = BUILD;
   $('source').textContent = sourceLabel;
-  $('query').disabled = !site.index.size;
-  $('deck').disabled = Boolean(urn && !preset);
-  $('deck').title = preset || sample ? 'Mở góc nhìn Main Deck' : 'Bản APS chưa nhận diện được góc nhìn đã lưu';
+  $('query').disabled = false;
+  $('deck').disabled = false;
+  $('deck').textContent = sample ? 'Main Deck' : 'Hiện tất cả';
   $('measure').disabled = false;
-  $('mode').textContent = sourceLabel;
-  notice(site.index.size ? '' : 'Chưa nhận diện được tag /KMA-ELE-MD trong cây đối tượng APS.');
+  if (!hasTags) {
+    $('selected').textContent = 'Chạm vật thể để chọn';
+    for (const button of angles) button.disabled = false;
+    notice('File này chưa có tag được nhận diện. Chọn vật thể để bật Xem xung quanh.');
+  } else notice('');
   if (sample) choose(site.index.get(101));
   const visChanged = () => { if (site.id && enabled && !isMeasuring()) settled(); };
   for (const event of [av.HIDE_EVENT, av.ISOLATE_EVENT, av.SHOW_EVENT, av.SHOW_ALL_EVENT, av.GEOMETRY_LOADED_EVENT]) {
@@ -186,9 +308,14 @@ async function launch() {
       choose(tag);
       return true;
     }
-    if (enabled && site.id && tag?.id !== site.id && Number.isInteger(id)) {
+    if (enabled && site.id && (tag?.id ?? id) !== site.id && Number.isInteger(id) && id > 0) {
       site.manual.set(id, !faded);
       update();
+      return true;
+    }
+    if (!sample && Number.isInteger(id) && id > 0 && id !== site.id) {
+      const name = site.tree.getNodeName(id)?.split('/').filter(Boolean).at(-1) || 'Vật thể ' + id;
+      choose({ id, name, kind: 'Vật thể 3D' }, true);
       return true;
     }
     return Boolean(site.id);
@@ -196,6 +323,13 @@ async function launch() {
   const partTool = new av.ToolInterface();
   partTool.names = ['KmaPartTool'];
   partTool.getPriority = () => 100;
+  if (mobile) {
+    partTool.handleGesture = mobileGesture;
+    viewer.canvas.addEventListener('touchcancel', () => {
+      mobileGesture.drag = undefined;
+      finishPinch(false);
+    });
+  }
   partTool.handleSingleTap = selectOrToggleAt;
   partTool.handleSingleClick = (event, button) => button === 0 && selectOrToggleAt(event);
   viewer.toolController.registerTool(partTool);
@@ -203,21 +337,38 @@ async function launch() {
 }
 
 for (const button of angles) button.onclick = () => {
-  site.setAngle(button.dataset.angle);
+  setAngle(button.dataset.angle);
   settled();
 };
 $('deck').onclick = () => {
-  if (preset) viewer.impl.setViewFromCamera(preset, false, true);
-  else if (site.sample) choose(site.index.get(101));
+  if (site.sample) choose(site.index.get(101));
+  else {
+    if (isMeasuring()) measure.deactivate();
+    setPressed('measure', false);
+    enabled = false;
+    setPressed('surround', false);
+    site.resetSelection();
+    viewer.clearSelection();
+    viewer.showAll();
+    $('surround').disabled = true;
+    $('selected').textContent = site.index.size ? 'Chọn support hoặc tuyến' : 'Chạm vật thể để chọn';
+    $('mode').textContent = '';
+    for (const button of angles) button.setAttribute('aria-pressed', 'false');
+    clearTimeout(timer);
+    locateTime = updateTime = selectionStarted = undefined;
+    metrics();
+    notice('');
+    site.fitOverview();
+  }
 };
 $('query').addEventListener('input', () => results());
 $('query').addEventListener('focus', () => results());
 $('query').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') $('results').querySelector('button')?.click();
-  if (event.key === 'Escape') $('results').hidden = true;
+  if (event.key === 'Enter' && !$('results').hidden) $('results').querySelector('button')?.click();
+  if (event.key === 'Escape') hideResults();
 });
 document.addEventListener('pointerdown', (event) => {
-  if (!event.target.closest('.search')) $('results').hidden = true;
+  if (!event.target.closest('.search')) hideResults();
 });
 $('surround').onclick = () => {
   enabled = !enabled;

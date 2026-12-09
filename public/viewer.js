@@ -1,30 +1,46 @@
 export const VERSION = '7.117.0';
-export const BUILD = '4';
-const kinds = { LADDERSUP: 'Support thang cáp', TRAYSUPP: 'Support máng cáp',
-  LADDER: 'Tuyến thang cáp', TRAY: 'Tuyến máng cáp' };
+export const BUILD = '9';
+const elevations = { below: -65, side: 0, above: 65 };
+const kinds = { LADDERSUP: 'Support thang cáp', TRAYSUP: 'Support máng cáp', TRAYSUPP: 'Support máng cáp',
+  LGHTSUP: 'Support đèn', SUPP: 'Support', SUPPORT: 'Support', SUPPORTS: 'Support',
+  LADDER: 'Tuyến thang cáp', TRAY: 'Tuyến máng cáp', TRAYFUTURE: 'Tuyến máng',
+  TRAYH: 'Tuyến máng', EQUI: 'Thiết bị', ELEQUI: 'Thiết bị điện', EQUIFUTURE: 'Thiết bị tương lai' };
+const searchZonePattern = /^DDA-(?:(?:ELE|INS|TEL)-(?:MD|WSP|CD|SCD)|INS_F|TEL_H)$/;
 const tagPattern = /^(?:KMMD-(?:ES|IS)-(?:CL|CT)-[\w-]+|MD-(?:CL|CT)-[\w-]+)$/i;
 const clean = (name) => String(name || '').trim().replace(/^\/+/, '');
 const end = (path) => clean(path).split('/').at(-1);
+const categoryKey = (name) => name.replace(/[ _-]+/g, '').toUpperCase();
+const isSupport = (kind) => kind?.startsWith('Support');
+const supportName = (name) => /^(?=.*\d)[\w.-]+$/i.test(name) && !/^(?:B\d+|[\d.]+)$/i.test(name);
+const objectName = (name) => /[a-z]/i.test(name) && !/^(?:[a-z ]+ \d+ of |B\d+$)/i.test(name);
 
 export function indexTree(tree) {
   const index = new Map();
-  const pending = [[tree.getRootId(), false, undefined]];
+  const pending = [[tree.getRootId(), '', undefined]];
   while (pending.length) {
     const [id, parentZone, parentKind] = pending.pop();
     const path = clean(tree.getNodeName(id));
-    const name = end(path);
-    const zone = parentZone || path.split('/').includes('KMA-ELE-MD');
-    const kind = zone && (Object.hasOwn(kinds, name) ? kinds[name] : parentKind);
-    if (zone && kind && tagPattern.test(name)) {
+    // Scope follows tree ancestry. A node's path-like label can name a different zone.
+    const label = path.toUpperCase();
+    const isZone = searchZonePattern.test(label);
+    const zone = isZone ? label : parentZone;
+    let kind = isZone ? undefined : parentKind;
+    if (zone && !isZone && !kind) {
+      kind = kinds[categoryKey(end(path))] ?? 'Vật thể 3D';
+    } else if (zone && kind && objectName(path)) {
+      const support = isSupport(kind) && supportName(path);
+      const route = zone === 'DDA-ELE-MD' && (kind === kinds.LADDER || kind === kinds.TRAY) && tagPattern.test(path);
+      const itemKind = isSupport(kind) && !support ? 'Vật thể 3D' : kind;
       const branches = [];
       tree.enumNodeChildren(id, (child) => {
         const branch = end(tree.getNodeName(child));
         if (/^B\d+$/i.test(branch)) branches.push(branch);
       });
-      index.set(id, { id, name, kind: kind + (branches.length ? ' · ' + branches.join(', ') : '') });
-      continue;
+      index.set(id, { id, zone, name: path, kind: itemKind + (branches.length ? ' · ' + branches.join(', ') : ''),
+        locateOnTap: support || route });
+      if (support || !isSupport(kind)) continue;
     }
-    tree.enumNodeChildren(id, (child) => pending.push([child, zone, kind]));
+    tree.enumNodeChildren(id, (child) => { pending.push([child, zone, kind]); });
   }
   return index;
 }
@@ -47,6 +63,9 @@ export class SiteView {
     Object.assign(this, { viewer, model, sample, T, useScreenDoor });
     this.tree = model.getInstanceTree();
     this.index = sample ? new Map([...sample.entries].filter(([, item]) => item.kind)) : indexTree(this.tree);
+    this.searchEntries = [...this.index.values()]
+      .map((item) => ({ ...item, code: item.name.toUpperCase() }))
+      .sort((a, b) => a.code.localeCompare(b.code));
     this.list = model.getFragmentList();
     this.cache = new Map();
     this.originals = new Map();
@@ -60,7 +79,7 @@ export class SiteView {
     if (this.sample) return this.sample.fragments.get(id) || [];
     if (!this.cache.has(id)) {
       const fragments = new Set();
-      this.tree.enumNodeFragments(id, (frag) => fragments.add(frag), true);
+      this.tree.enumNodeFragments(id, (frag) => { fragments.add(frag); }, true);
       this.cache.set(id, [...fragments]);
     }
     return this.cache.get(id);
@@ -68,7 +87,8 @@ export class SiteView {
 
   parentTag(id) {
     for (let node = id, count = 0; Number.isInteger(node) && node > 0 && count < 120; count++) {
-      if (this.index.has(node)) return this.index.get(node);
+      const item = this.index.get(node);
+      if (item && item.locateOnTap !== false) return item;
       node = this.tree?.getNodeParentId(node);
     }
   }
@@ -89,7 +109,7 @@ export class SiteView {
 
   choose(id) {
     const box = this.bounds(id);
-    if (box.isEmpty()) throw new Error('Chưa tải được hình học của tag này.');
+    if (box.isEmpty()) throw new Error('Chưa tải được hình học của vật thể này.');
     this.clear();
     this.id = id;
     this.box = box;
@@ -118,30 +138,84 @@ export class SiteView {
     return points;
   }
 
-  setAngle(key) {
+  fitOverview() {
+    const nav = this.viewer.navigation;
+    if (!this.overviewBounds) {
+      const full = this.model.getBoundingBox();
+      if (!full || full.isEmpty()) return;
+      const { Box3, Vector3 } = this.T;
+      const box = new Box3();
+      const lows = [[], [], []], highs = [[], [], []];
+      const count = this.list.getCount();
+      // Very distant fragments stay visible, but shouldn't set the opening zoom.
+      for (let i = 0, step = Math.max(1, Math.ceil(count / 5000)); i < count; i += step) {
+        box.makeEmpty();
+        this.list.getWorldBounds(i, box);
+        if (box.isEmpty() || !box.min.toArray().concat(box.max.toArray()).every(Number.isFinite)) continue;
+        for (let axis = 0; axis < 3; axis++) {
+          lows[axis].push(box.min.getComponent(axis));
+          highs[axis].push(box.max.getComponent(axis));
+        }
+      }
+      const trim = Math.floor(lows[0].length * .005);
+      this.overviewBounds = full.clone();
+      if (trim > 0) {
+        const min = new Vector3(), max = new Vector3();
+        for (let axis = 0; axis < 3; axis++) {
+          min.setComponent(axis, lows[axis].sort((a, b) => a - b)[trim]);
+          max.setComponent(axis, highs[axis].sort((a, b) => b - a)[trim]);
+        }
+        box.set(min, max);
+        if (!box.isEmpty() && box.getSize(new Vector3()).lengthSq() > 0) {
+          this.overviewBounds.copy(box).expandByScalar(box.getSize(new Vector3()).length() * .045);
+        }
+      }
+    }
+    nav.setRequestTransition(false);
+    if (this.overviewPose) nav.setView(...this.overviewPose);
+    nav.fitBounds(true, this.overviewBounds, true, false);
+    nav.setPivotPoint(this.overviewBounds.getCenter(new this.T.Vector3()));
+    this.overviewPose ??= [nav.getPosition().clone(), nav.getTarget().clone()];
+  }
+
+  setAngle(key, frameSelection = false) {
+    if (!Object.hasOwn(elevations, key)) return false;
     const { Vector3 } = this.T;
     const nav = this.viewer.navigation;
-    const vertical = this.sample ? new Vector3(0, 0, 1) : nav.getWorldUpVector().clone().normalize();
-    const right = nav.getWorldRightVector().clone();
-    right.addScaledVector(vertical, -right.dot(vertical));
-    if (right.lengthSq() < .01) {
-      right.set(1, 0, 0);
-      if (Math.abs(right.dot(vertical)) > .9) right.set(0, 1, 0);
-      right.addScaledVector(vertical, -right.dot(vertical));
+    const target = nav.getTarget().clone();
+    const offset = nav.getPosition().clone().sub(target);
+    const focus = frameSelection && this.focus ? this.focus : target;
+    let distance = offset.length();
+    if (frameSelection && this.box) {
+      const fov = Math.max(15, nav.getVerticalFov() || 45);
+      const { clientWidth, clientHeight } = this.viewer.canvas;
+      const aspect = Math.min(1, clientWidth / Math.max(1, clientHeight));
+      if (aspect > 0) {
+        const diameter = this.box.getSize(new Vector3()).length();
+        distance = Math.max(diameter * 1.2 / (2 * Math.tan(fov * Math.PI / 360) * aspect), .1);
+      }
     }
-    right.normalize();
-    this.heading ??= new Vector3().crossVectors(right, vertical).normalize();
-    const elevation = { below: -74, side: 0, above: 74 }[key] * Math.PI / 180;
-    const direction = this.heading.clone().multiplyScalar(Math.cos(elevation)).addScaledVector(vertical, Math.sin(elevation));
+    if (!Number.isFinite(distance) || distance <= 0) return false;
+
+    const vertical = this.sample ? new Vector3(0, 0, 1) : nav.getWorldUpVector().clone().normalize();
+    const heading = offset.normalize();
+    heading.addScaledVector(vertical, -heading.dot(vertical));
+    if (heading.lengthSq() < .001) {
+      heading.crossVectors(nav.getWorldRightVector(), vertical);
+      if (heading.lengthSq() < .001) {
+        heading.set(Math.abs(vertical.x) < .9 ? 1 : 0, Math.abs(vertical.x) < .9 ? 0 : 1, 0);
+        heading.addScaledVector(vertical, -heading.dot(vertical));
+      }
+    }
+    const elevation = elevations[key] * Math.PI / 180;
+    const direction = heading.normalize().multiplyScalar(Math.cos(elevation)).addScaledVector(vertical, Math.sin(elevation));
     const cameraUp = vertical.clone().addScaledVector(direction, -vertical.dot(direction)).normalize();
-    const fov = Math.max(15, nav.getVerticalFov() || 45);
-    const size = this.box.getSize(new Vector3()).length();
-    const canvas = this.viewer.canvas;
-    const fit = Math.min(1, canvas.clientWidth / Math.max(1, canvas.clientHeight));
-    const distance = Math.max(size * 1.2 / (2 * Math.tan(fov * Math.PI / 360) * fit), .1);
-    const eye = this.focus.clone().addScaledVector(direction, distance);
-    nav.setPivotPoint(this.focus);
-    nav.setRequestTransitionWithUp(true, eye, this.focus, fov, cameraUp, vertical, this.focus);
+    const eye = focus.clone().addScaledVector(direction, distance);
+    // Apply the final pose directly, avoiding intermediate views across the model.
+    nav.setRequestTransition(false);
+    nav.setView(eye, focus, cameraUp);
+    nav.setPivotPoint(focus);
+    return true;
   }
 
   cast(point, hits) {
@@ -236,5 +310,14 @@ export class SiteView {
   clear() {
     this.manual.clear();
     this.update(false);
+  }
+
+  resetSelection() {
+    this.clear();
+    this.id = undefined;
+    this.box = undefined;
+    this.focus = undefined;
+    this.targetFragments?.clear();
+    this.probes = undefined;
   }
 }

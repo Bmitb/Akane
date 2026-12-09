@@ -18,7 +18,11 @@ const apsReady = /^[\w-]+={0,2}$/.test(requestedUrn) && APS_CLIENT_ID && APS_CLI
   && ['US', 'EMEA', 'AUS'].includes(APS_REGION);
 const urn = AKANE_FORCE_SAMPLE === '1' || !apsReady ? '' : requestedUrn;
 if (cloud && requestedUrn && !apsReady) throw new Error('Cấu hình APS cloud chưa hợp lệ.');
-if (cloud && urn && AKANE_APS_ISOLATED !== '1') throw new Error('Cloud cần ứng dụng APS riêng chỉ có dữ liệu model đã duyệt.');
+const sourceUrn = cloud && urn ? Buffer.from(urn, 'base64').toString('utf8') : '';
+const modelScope = sourceUrn.startsWith('urn:adsk.objects:os.object:') ? `data:read:${sourceUrn}` : '';
+if (cloud && urn && !modelScope && AKANE_APS_ISOLATED !== '1') {
+  throw new Error('Cloud cần token giới hạn model hoặc ứng dụng APS riêng chỉ có dữ liệu model đã duyệt.');
+}
 if (!cloud && !loopback.has(HOST) && (urn || AKANE_SAMPLE_LAN !== '1')) {
   throw new Error('Chỉ được bind ngoài loopback trong chế độ mẫu LAN đã bật hoặc cloud có xác thực.');
 }
@@ -43,7 +47,7 @@ async function getToken() {
       const response = await fetch('https://developer.api.autodesk.com/authentication/v2/token', {
         method: 'POST',
         headers: { Authorization: 'Basic ' + Buffer.from(APS_CLIENT_ID + ':' + APS_CLIENT_SECRET).toString('base64') },
-        body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'viewables:read' }),
+        body: new URLSearchParams({ grant_type: 'client_credentials', scope: modelScope || 'viewables:read' }),
         signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) throw new Error('APS OAuth HTTP ' + response.status);

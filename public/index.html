@@ -13,13 +13,13 @@
 </head>
 <body>
   <header>
-    <div class="identity"><span class="brand">KMA</span><div><h1>Xem lắp đặt</h1><span class="source" id="source"></span></div></div>
+    <div class="identity"><span class="brand" id="brand">KMA</span><div><h1>Xem lắp đặt</h1><span class="source" id="source"></span></div></div>
     <button id="deck" class="deck" disabled>Main Deck</button>
   </header>
   <main>
     <div id="viewer" aria-label="Khung xem model 3D"></div>
     <div class="search">
-      <label for="query">Tìm tag</label>
+      <label for="query">Tìm mã</label>
       <input id="query" placeholder="Ví dụ CL-0001" type="search" autocomplete="off" spellcheck="false" disabled aria-controls="results">
       <div id="results" hidden></div>
     </div>
@@ -29,9 +29,9 @@
         <span id="mode"></span>
       </div>
       <div class="angles" aria-label="Góc nhìn">
-        <button data-angle="below" disabled>Từ dưới</button>
-        <button data-angle="side" disabled>Nhìn ngang</button>
-        <button data-angle="above" disabled>Từ trên</button>
+        <button data-angle="below" aria-pressed="false" disabled>Từ dưới</button>
+        <button data-angle="side" aria-pressed="false" disabled>Nhìn ngang</button>
+        <button data-angle="above" aria-pressed="false" disabled>Từ trên</button>
       </div>
       <div class="actions">
         <button id="surround" aria-pressed="false" disabled>Xem xung quanh</button>
