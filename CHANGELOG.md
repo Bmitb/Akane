@@ -1,5 +1,9 @@
 # Nhật ký Akane
 
+## 2026-12-10
+
+- Rút thanh công cụ xuống bốn nút và giữ nguyên vật liệu khi zoom, xoay model.
+
 ## v0.2.0 · 2026-12-09
 
 - Tìm theo tên trong 14 nhánh đã chọn, định vị theo kết quả, điều chỉnh zoom cảm ứng và dùng token APS giới hạn theo model trên cloud.

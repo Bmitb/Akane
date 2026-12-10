@@ -12,37 +12,22 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header>
-    <div class="identity"><span class="brand" id="brand">KMA</span><div><h1>Xem lắp đặt</h1><span class="source" id="source"></span></div></div>
-    <button id="deck" class="deck" disabled>Main Deck</button>
-  </header>
   <main>
     <div id="viewer" aria-label="Khung xem model 3D"></div>
-    <div class="search">
-      <label for="query">Tìm mã</label>
-      <input id="query" placeholder="Ví dụ CL-0001" type="search" autocomplete="off" spellcheck="false" disabled aria-controls="results">
+    <strong id="selected"></strong>
+    <div id="notice" role="status">Đang mở model…</div>
+    <section id="searchPanel" class="search" aria-label="Tìm mã" hidden>
+      <label for="query">Mã support hoặc tuyến</label>
+      <input id="query" type="search" placeholder="Ví dụ CL-0001" autocomplete="off" spellcheck="false" aria-controls="results">
       <div id="results" hidden></div>
-    </div>
-    <section class="controls" aria-label="Thao tác lắp đặt">
-      <div class="selection">
-        <strong id="selected">Chọn support hoặc tuyến</strong>
-        <span id="mode"></span>
-      </div>
-      <div class="angles" aria-label="Góc nhìn">
-        <button data-angle="below" aria-pressed="false" disabled>Từ dưới</button>
-        <button data-angle="side" aria-pressed="false" disabled>Nhìn ngang</button>
-        <button data-angle="above" aria-pressed="false" disabled>Từ trên</button>
-      </div>
-      <div class="actions">
-        <button id="surround" aria-pressed="false" disabled>Xem xung quanh</button>
-        <button id="measure" aria-pressed="false" disabled>Đo khe hở</button>
-      </div>
-      <div class="feedback">
-        <div class="notice" id="notice" role="status">Đang tải Autodesk Viewer…</div>
-        <div class="metrics" id="metrics" aria-live="off"></div>
-      </div>
       <a href="/auth/logout" id="logout" hidden>Đăng xuất</a>
     </section>
+    <nav class="controls" aria-label="Công cụ xem model">
+      <button id="fullscreen" aria-pressed="false">Toàn màn hình</button>
+      <button id="searchToggle" aria-expanded="false" aria-controls="searchPanel" disabled>Tìm mã</button>
+      <button id="measure" aria-pressed="false" disabled>Thước</button>
+      <button id="surround" aria-pressed="false" disabled>Nhìn xung quanh</button>
+    </nav>
   </main>
 </body>
 </html>

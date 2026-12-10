@@ -2,25 +2,11 @@ import { createSample } from './sample.js';
 import { BUILD, normalizeSearchCode, SiteView, VERSION } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
-const angles = [...document.querySelectorAll('[data-angle]')];
 const notice = (message) => { $('notice').textContent = message; };
-let viewer, site, measure, enabled = false, automatic = true, timer, selectionStarted, cameraChanged;
-let locateTime, updateTime, lastPose;
-let touchActive = false, pinchFrame = 0;
-let sourceLabel;
+let viewer, site, measure, enabled = false, automatic = true;
+let pinchFrame = 0;
 const setPressed = (id, state) => $(id).setAttribute('aria-pressed', String(state));
 const isMeasuring = () => measure?.isActive() === true;
-function setAngle(key, frameSelection = false) {
-  if (!site.setAngle(key, frameSelection)) return;
-  for (const button of angles) button.setAttribute('aria-pressed', String(button.dataset.angle === key));
-}
-function metrics() {
-  $('metrics').textContent = [
-    locateTime != null && `Định vị ${locateTime} ms`,
-    updateTime != null && `Cập nhật vật che ${updateTime} ms`
-  ].filter(Boolean).join(' · ');
-}
-
 function update() {
   if (!site?.id) return;
   try {
@@ -34,27 +20,10 @@ function update() {
   }
 }
 
-function settled() {
-  clearTimeout(timer);
-  if (touchActive) return;
-  timer = setTimeout(() => {
-    if (selectionStarted != null) {
-      locateTime = Math.round((cameraChanged ?? performance.now()) - selectionStarted);
-      locateTime = Math.max(0, locateTime);
-      selectionStarted = undefined;
-    }
-    if (enabled && !isMeasuring()) {
-      update();
-      updateTime = Math.round(performance.now() - (cameraChanged ?? performance.now()));
-    }
-    metrics();
-  }, site.useScreenDoor ? 230 : 140);
-}
-
 function applyPinch() {
   pinchFrame = 0;
   const pinch = mobileGesture.pinch;
-  if (pinch.scale === pinch.appliedScale) return;
+  if (!pinch || pinch.scale === pinch.appliedScale) return;
   const { center, offset, scale } = pinch;
   viewer.navigation.setView(offset.clone().multiplyScalar(1 / scale).add(center), center);
   pinch.appliedScale = scale;
@@ -65,8 +34,6 @@ function finishPinch(applyLastMove) {
   if (pinchFrame && applyLastMove) applyPinch();
   pinchFrame = 0;
   mobileGesture.pinch = undefined;
-  touchActive = false;
-  settled();
 }
 
 function mobileGesture(event) {
@@ -78,8 +45,6 @@ function mobileGesture(event) {
     ? Math.hypot(fingers[0].clientX - fingers[1].clientX, fingers[0].clientY - fingers[1].clientY) : 0;
 
   if (type === 'pinchstart' || (type === 'pinchmove' && !mobileGesture.pinch)) {
-    touchActive = true;
-    clearTimeout(timer);
     mobileGesture.drag = undefined;
     const center = nav.getTarget().clone();
     const offset = nav.getPosition().clone().sub(center);
@@ -95,8 +60,6 @@ function mobileGesture(event) {
   } else if (type === 'pinchcancel') {
     finishPinch(false);
   } else if (type === 'dragstart' && fingers.length === 1 && !mobileGesture.pinch) {
-    touchActive = true;
-    clearTimeout(timer);
     mobileGesture.drag = { x: event.deltaX, y: event.deltaY };
   } else if (type === 'dragmove' && fingers.length === 1 && !mobileGesture.pinch && mobileGesture.drag) {
     const dx = event.deltaX - mobileGesture.drag.x;
@@ -117,10 +80,6 @@ function mobileGesture(event) {
     }
   } else if (type === 'dragend' && mobileGesture.drag) {
     mobileGesture.drag = undefined;
-    if (!mobileGesture.pinch) {
-      touchActive = false;
-      settled();
-    }
   }
   return /^(?:drag|pan|pinch|rotate)/.test(type);
 }
@@ -129,22 +88,17 @@ function choose(item, keepView = false) {
   if (isMeasuring()) measure.deactivate();
   setPressed('measure', false);
   try {
-    selectionStarted = performance.now();
-    cameraChanged = undefined;
     site.choose(item.id);
     viewer.select(item.id, site.model, Autodesk.Viewing.SelectionType.REGULAR);
     $('selected').textContent = item.name;
-    $('mode').textContent = item.kind;
     $('query').value = '';
     $('query').blur();
-    hideResults();
-    for (const button of angles) button.disabled = false;
+    toggleSearch(false);
     $('surround').disabled = false;
     notice('');
-    if (!keepView) setAngle('below', true);
-    settled();
+    if (!keepView) site.setAngle('below', true);
+    if (enabled) update();
   } catch (error) {
-    selectionStarted = undefined;
     notice(error.message);
   }
 }
@@ -240,7 +194,6 @@ async function launch() {
   let model, sample;
   if (urn) {
     notice('Đang tải model DDA từ Autodesk…');
-    sourceLabel = 'DDA · Model APS';
     const doc = await new Promise((resolve, reject) => av.Document.load('urn:' + urn, resolve,
       (code) => reject(new Error('Không đọc được model APS. Mã lỗi ' + code + '.'))));
     const root = doc.getRoot();
@@ -250,7 +203,6 @@ async function launch() {
     await viewer.waitForLoadDone({ geometry: true, propDb: true });
     if (!model.getInstanceTree()) throw new Error('Bản chuyển đổi chưa cung cấp cây đối tượng.');
   } else {
-    sourceLabel = 'Hình học mẫu';
     sample = await createSample(viewer, T);
     model = sample.model;
     viewer.navigation.setWorldUpVector(new T.Vector3(0, 0, 1), true);
@@ -263,38 +215,19 @@ async function launch() {
   const hasTags = site.index.size > 0;
   if (!sample) {
     document.title = 'Akane | DDA';
-    $('brand').textContent = 'DDA';
     site.fitOverview();
-    for (const button of angles) button.disabled = false;
   }
   document.documentElement.dataset.viewer = VERSION;
   document.documentElement.dataset.build = BUILD;
-  $('source').textContent = sourceLabel;
-  $('query').disabled = false;
-  $('deck').disabled = false;
-  $('deck').textContent = sample ? 'Main Deck' : 'Hiện tất cả';
+  $('searchToggle').disabled = false;
+  $('surround').disabled = false;
+  viewer.setDefaultNavigationTool('pan');
   $('measure').disabled = false;
   if (!hasTags) {
     $('selected').textContent = 'Chạm vật thể để chọn';
-    for (const button of angles) button.disabled = false;
     notice('File này chưa có tag được nhận diện. Chọn vật thể để bật Xem xung quanh.');
   } else notice('');
   if (sample) choose(site.index.get(101));
-  const visChanged = () => { if (site.id && enabled && !isMeasuring()) settled(); };
-  for (const event of [av.HIDE_EVENT, av.ISOLATE_EVENT, av.SHOW_EVENT, av.SHOW_ALL_EVENT, av.GEOMETRY_LOADED_EVENT]) {
-    if (event) viewer.addEventListener(event, visChanged);
-  }
-  viewer.addEventListener(av.CAMERA_CHANGE_EVENT, ({ camera }) => {
-    if (camera) {
-      const { position, quaternion } = camera;
-      const pose = [position.x, position.y, position.z, quaternion.x, quaternion.y, quaternion.z,
-        quaternion.w, camera.fov, camera.zoom, viewer.canvas.clientWidth, viewer.canvas.clientHeight];
-      if (lastPose?.every((value, index) => Object.is(value, pose[index]))) return;
-      lastPose = pose;
-    }
-    cameraChanged = performance.now();
-    if (enabled || selectionStarted != null) settled();
-  });
   const selectOrToggleAt = (event) => {
     if (isMeasuring()) return false;
     const pointer = event.pointers?.[0] ?? event;
@@ -336,48 +269,37 @@ async function launch() {
   viewer.toolController.activateTool(partTool.getName());
 }
 
-for (const button of angles) button.onclick = () => {
-  setAngle(button.dataset.angle);
-  settled();
+function toggleSearch(open) {
+  $('searchPanel').hidden = !open;
+  $('searchToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('query').focus();
+  else hideResults();
+}
+$('searchToggle').onclick = () => toggleSearch($('searchPanel').hidden);
+$('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    else notice('Trình duyệt này chưa hỗ trợ toàn màn hình.');
+  } catch { notice('Trình duyệt chưa cho phép mở toàn màn hình.'); }
 };
-$('deck').onclick = () => {
-  if (site.sample) choose(site.index.get(101));
-  else {
-    if (isMeasuring()) measure.deactivate();
-    setPressed('measure', false);
-    enabled = false;
-    setPressed('surround', false);
-    site.resetSelection();
-    viewer.clearSelection();
-    viewer.showAll();
-    $('surround').disabled = true;
-    $('selected').textContent = site.index.size ? 'Chọn support hoặc tuyến' : 'Chạm vật thể để chọn';
-    $('mode').textContent = '';
-    for (const button of angles) button.setAttribute('aria-pressed', 'false');
-    clearTimeout(timer);
-    locateTime = updateTime = selectionStarted = undefined;
-    metrics();
-    notice('');
-    site.fitOverview();
-  }
-};
-$('query').addEventListener('input', () => results());
+document.addEventListener('fullscreenchange', () => setPressed('fullscreen', Boolean(document.fullscreenElement)));
+$('query').addEventListener('input', results);
 $('query').addEventListener('focus', () => results());
 $('query').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !$('results').hidden) $('results').querySelector('button')?.click();
-  if (event.key === 'Escape') hideResults();
+  if (event.key === 'Escape') { toggleSearch(false); $('searchToggle').focus(); }
 });
 document.addEventListener('pointerdown', (event) => {
-  if (!event.target.closest('.search')) hideResults();
+  if (!event.target.closest('.search, #searchToggle') && !$('searchPanel').hidden) toggleSearch(false);
 });
 $('surround').onclick = () => {
   enabled = !enabled;
   automatic = true;
+  viewer.setDefaultNavigationTool(enabled ? 'orbit' : 'pan');
   setPressed('surround', enabled);
   if (!enabled) {
     site.clear();
-    updateTime = undefined;
-    metrics();
   }
   update();
 };
