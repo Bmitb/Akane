@@ -1,6 +1,7 @@
 :root { color-scheme: dark; font: 16px Inter, system-ui, sans-serif; color: #edf8f6; background: #16272e; }
 * { box-sizing: border-box; }
-body { margin: 0; }
+html, body { overscroll-behavior: none; }
+body { margin: 0; overflow: hidden; }
 main { height: 100dvh; position: relative; display: flex; flex-direction: column; }
 #viewer { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 #viewer canvas { touch-action: none; }

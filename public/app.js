@@ -207,10 +207,10 @@ async function launch() {
     model = sample.model;
     viewer.navigation.setWorldUpVector(new T.Vector3(0, 0, 1), true);
   }
-  if (mobile) {
-    viewer.setQualityLevel(false, false);
-    if (sample) viewer.setProgressiveRendering(false);
-  }
+  // Present complete frames during navigation. Progressive batches otherwise
+  // restart at each new camera pose, even after all geometry has loaded.
+  viewer.setProgressiveRendering(false);
+  if (mobile) viewer.setQualityLevel(false, false);
   site = new SiteView(viewer, model, sample, T, mobile);
   const hasTags = site.index.size > 0;
   if (!sample) {

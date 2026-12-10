@@ -8,7 +8,7 @@ const passwordFormat = /^scrypt1:([a-f0-9]{32}):([a-f0-9]{128})$/;
 const formType = 'application/x-www-form-urlencoded';
 const loginCss = await readFile(new URL('../public/login.css', import.meta.url), 'utf8');
 
-function loginPage(usernameRequired, failed = false) {
+function loginPage(usernameRequired, failed = false, adminPreview = false) {
   const usernameField = usernameRequired
     ? '<label for="username">Tài khoản</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="128">'
     : '';
@@ -25,8 +25,8 @@ function loginPage(usernameRequired, failed = false) {
 <body>
   <main class="login">
     <p class="brand">AKANE <span>DDA</span></p>
-    <h1>Đăng nhập</h1>
-    <p class="intro">Xem mô hình 3D giàn Đầm Dơi.</p>
+    <h1>${adminPreview ? 'Đăng nhập bản admin' : 'Đăng nhập'}</h1>
+    <p class="intro">${adminPreview ? 'Dùng tài khoản admin-test để mở bản thử DDA.' : 'Xem mô hình 3D giàn Đầm Dơi.'}</p>
     <form method="post" action="/auth/login">
       ${error}
       ${usernameField}
@@ -78,7 +78,7 @@ export function authorization({ publicUrl, passwordHash, username = '', seconds 
     const cookie = (req.headers.cookie ?? '').match(/(?:^|;\s*)__Host-akane=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
     const signedIn = cookie && sessions.get(cookie) > now;
     if (route === '/auth/login.css' && req.method === 'GET') return send(200, loginCss, 'text/css');
-    if (route === '/auth/login' && req.method === 'GET') return send(200, loginPage(Boolean(username)), 'text/html', formHeaders);
+    if (route === '/auth/login' && req.method === 'GET') return send(200, loginPage(Boolean(username), false, username === 'admin-test'), 'text/html', formHeaders);
     if ((route === '/auth/login' || route === '/auth/logout') && req.method === 'POST') {
       if (req.headers.origin !== origin.origin) return violation(send);
       if (route === '/auth/logout') {
@@ -101,7 +101,7 @@ export function authorization({ publicUrl, passwordHash, username = '', seconds 
         const validPassword = password.length <= 256 && timingSafeEqual(await derive(password, salt, 64), expected);
         const validUsername = !username || form.get('username')?.trim() === username;
         if (!validPassword || !validUsername) {
-          return send(401, loginPage(Boolean(username), true), 'text/html', formHeaders);
+          return send(401, loginPage(Boolean(username), true, username === 'admin-test'), 'text/html', formHeaders);
         }
         for (const [id, until] of sessions) if (until <= now) sessions.delete(id);
         if (sessions.size >= 200) return send(503, '{}');
