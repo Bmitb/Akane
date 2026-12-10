@@ -2,7 +2,7 @@
 
 ## 2026-12-10
 
-- Hiển thị trọn khung hình DDA khi đổi góc, chặn kéo để tải lại trang và ghi rõ bản admin trên màn hình đăng nhập.
+- Vẽ DDA theo từng đợt để camera phản hồi khi zoom và xoay, chặn kéo để tải lại trang và ghi rõ bản admin trên màn hình đăng nhập.
 
 - Rút thanh công cụ xuống bốn nút và giữ nguyên vật liệu khi zoom, xoay model.
 

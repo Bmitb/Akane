@@ -207,9 +207,8 @@ async function launch() {
     model = sample.model;
     viewer.navigation.setWorldUpVector(new T.Vector3(0, 0, 1), true);
   }
-  // Present complete frames during navigation. Progressive batches otherwise
-  // restart at each new camera pose, even after all geometry has loaded.
-  viewer.setProgressiveRendering(false);
+  // Set this explicitly: Viewer can retain the previous value across visits.
+  viewer.setProgressiveRendering(!sample);
   if (mobile) viewer.setQualityLevel(false, false);
   site = new SiteView(viewer, model, sample, T, mobile);
   const hasTags = site.index.size > 0;
